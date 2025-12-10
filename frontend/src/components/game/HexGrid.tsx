@@ -8,10 +8,30 @@ import { type HexTile, type City, type Unit } from '../../types/game';
 import { GAME_CONFIG } from '../../data/gameConfig';
 
 export const HexGrid: React.FC = () => {
-    const { tiles, cities, initializeMap, addCity, addUnit, selectedTileId, selectedUnitId, selectTile, cameraPosition, updateCamera } = useGameStore();
+    const { tiles, cities, initializeMap, addCity, addUnit, selectedTileId, selectedUnitId, selectTile, cameraPosition, updateCamera, timeOfDay, weather } = useGameStore();
     const mapRef = useRef<HTMLDivElement>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
+
+    // Time of Day Styles
+    const timeStyles = {
+        morning: 'brightness-110 sepia-20 saturate-125',
+        day: 'brightness-100',
+        evening: 'brightness-90 sepia-40 hue-rotate-[-10deg]',
+        night: 'brightness-50 hue-rotate-[-20deg] contrast-125 saturate-50'
+    };
+
+    // Weather Overlay
+    const WeatherOverlay = () => {
+        if (weather === 'clear') return null;
+        return (
+            <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden mix-blend-overlay">
+                {weather === 'rain' && <div className="absolute inset-0 bg-[url('https://cdn.pixabay.com/animation/2023/10/26/13/25/13-25-33-316_512.gif')] bg-repeat opacity-30" />}
+                {weather === 'storm' && <div className="absolute inset-0 bg-slate-900/50 mix-blend-multiply flex items-center justify-center"><div className="w-full h-full bg-[url('https://cdn.pixabay.com/animation/2023/10/26/13/25/13-25-33-316_512.gif')] opacity-50"></div></div>}
+                {weather === 'snow' && <div className="absolute inset-0 bg-[url('https://cdn.pixabay.com/animation/2022/12/05/16/32/16-32-41-471_512.gif')] opacity-50 mix-blend-screen" />}
+            </div>
+        )
+    };
 
     useEffect(() => {
         // Generate map if empty OR if it's the old small map (radius 5 approx 91 tiles)
@@ -29,7 +49,9 @@ export const HexGrid: React.FC = () => {
                 population: 1,
                 buildings: [],
                 productionQueue: [],
-                currentProductionProgress: 0
+                currentProductionProgress: 0,
+                happiness: 10,
+                amenities: 0
             };
             addCity(starterCity);
 
@@ -48,7 +70,9 @@ export const HexGrid: React.FC = () => {
                     health: 100,
                     maxHealth: 100,
                 },
-                movesLeft: 3
+                movesLeft: 3,
+                level: 1,
+                experience: 0
             };
             addUnit(starterHero);
         }
@@ -103,7 +127,10 @@ export const HexGrid: React.FC = () => {
 
     return (
         <div
-            className="w-full h-full bg-slate-950 overflow-hidden relative cursor-move"
+            className={cn(
+                "w-full h-full bg-slate-950 overflow-hidden relative cursor-move transition-all duration-1000 ease-in-out",
+                timeStyles[timeOfDay || 'day']
+            )}
             onWheel={handleWheel}
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
@@ -111,6 +138,7 @@ export const HexGrid: React.FC = () => {
             onMouseLeave={handleMouseUp}
             ref={mapRef}
         >
+            <WeatherOverlay />
             <div
                 className="absolute transition-transform duration-75 ease-out origin-center"
                 style={{
@@ -193,7 +221,7 @@ const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSel
     return (
         <div
             className={cn(
-                "absolute flex items-center justify-center cursor-pointer transition-colors duration-200 select-none",
+                "absolute flex items-center justify-center cursor-pointer transition-colors duration-200 select-none group",
                 "w-[104px] h-[120px]", // Approx size for HEX_SIZE 60
                 "clip-hex"
             )}
@@ -205,6 +233,15 @@ const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSel
             }}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
         >
+            {/* Improvement #75: Hover Tooltip */}
+            <div className="absolute -top-16 left-1/2 -translate-x-1/2 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px] text-white z-50 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap shadow-lg">
+                <div className="font-bold capitalize">{tile.terrain.type}</div>
+                <div className="text-slate-400">Move: {tile.terrain.movementCost} | Def: +{tile.terrain.defenseBonus}</div>
+                {tile.luxuryResource && <div className="text-amber-400">Luxury: {tile.luxuryResource}</div>}
+                {tile.strategicResource && <div className="text-blue-400">Strategic: {tile.strategicResource}</div>}
+                {tile.wonderName && <div className="text-yellow-400">✨ {tile.wonderName}</div>}
+            </div>
+
             <div className={cn(
                 "w-full h-full flex items-center justify-center transition-all",
                 getTerrainColor(tile.terrain.type),
@@ -215,7 +252,49 @@ const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSel
                 <div className="flex flex-col items-center">
                     <span className="text-[10px] text-white/50">{tile.coordinates.q},{tile.coordinates.r}</span>
                     {city && <span className="text-xl">🏰</span>}
+
+                    {/* Improvement #79: Resource Yield Overlay (shown on hover) */}
+                    <div className="hidden group-hover:flex gap-1 text-[8px] font-bold">
+                        {tile.terrain.type === 'plains' && <span className="text-green-300">+2🌾</span>}
+                        {tile.terrain.type === 'forest' && <span className="text-amber-300">+1⚒️</span>}
+                        {tile.terrain.type === 'mountain' && <span className="text-slate-300">+2⚒️</span>}
+                        {tile.luxuryResource && <span className="text-yellow-300">+1😊</span>}
+                    </div>
                 </div>
+                {/* River (Improvement #31) */}
+                {tile.hasRiver && (
+                    <div className="absolute w-[120%] h-2 bg-blue-400 opacity-70 rotate-45 transform origin-center" />
+                )}
+                {/* Road (Improvement #32) */}
+                {tile.hasRoad && (
+                    <div className="absolute w-[120%] h-1.5 bg-stone-400 opacity-80 -rotate-12 transform origin-center border-t border-stone-600 border-dashed" />
+                )}
+                {/* Luxury Resource (Improvement #5) */}
+                {tile.luxuryResource && (
+                    <div className="absolute top-1/2 left-1/2 -mt-4 -ml-2 text-sm z-10 animate-pulse" title={tile.luxuryResource}>
+                        {tile.luxuryResource === 'gold_ore' && '⛏️'}
+                        {tile.luxuryResource === 'gems' && '💎'}
+                        {tile.luxuryResource === 'silk' && '🧶'}
+                        {tile.luxuryResource === 'spices' && '🌶️'}
+                    </div>
+                )}
+
+                {/* Strategic Resource (Improvement #8) */}
+                {tile.strategicResource && (
+                    <div className="absolute top-1/2 left-1/2 mt-2 -ml-2 text-sm z-10" title={`Strategic: ${tile.strategicResource}`}>
+                        {tile.strategicResource === 'iron' && '⚙️'}
+                        {tile.strategicResource === 'horses' && '🐴'}
+                        {tile.strategicResource === 'mithril' && '✨'}
+                    </div>
+                )}
+
+                {/* Natural Wonder (Improvement #33) */}
+                {tile.isNaturalWonder && (
+                    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
+                        <div className="text-2xl drop-shadow-[0_0_10px_rgba(255,255,0,0.8)] filter brightness-150 animate-pulse">✨</div>
+                        <div className="text-[8px] font-bold text-yellow-200 bg-black/60 px-1 rounded backdrop-blur-sm -mt-1">{tile.wonderName}</div>
+                    </div>
+                )}
             </div>
 
             {/* Fog Overlay (Explored but not visible) */}

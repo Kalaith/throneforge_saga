@@ -1,1 +1,19 @@
 @import "tailwindcss";
+
+/* Improvement #86: Particle Effects Animation */
+@keyframes particleFly {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(var(--vx, 10px), var(--vy, -40px)) scale(0.5);
+    }
+}
+
+/* Improvement #88: Unit Idle Animation */
+@keyframes idleBob {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-3px); }
+}

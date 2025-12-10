@@ -41,12 +41,15 @@ export const UnitLayer: React.FC<UnitLayerProps> = () => {
                             <div className="absolute w-14 h-14 border-2 border-yellow-400 rounded-full animate-pulse" />
                         )}
 
-                        {/* Unit Visual */}
+                        {/* Unit Visual (Improvement #88) */}
                         <div className={cn(
-                            "w-10 h-10 rounded-full shadow-lg border-2 border-white flex items-center justify-center text-xl bg-gradient-to-br from-indigo-500 to-indigo-700",
-                            unit.movesLeft === 0 && "opacity-50 grayscale"
+                            "w-10 h-10 rounded-full shadow-lg border-2 border-white flex items-center justify-center text-xl bg-gradient-to-br from-indigo-500 to-indigo-700 relative",
+                            unit.movesLeft === 0 && "opacity-50 grayscale",
+                            unit.stance === 'aggressive' && "animate-bounce",
+                            unit.stance === 'defensive' && "ring-2 ring-blue-500",
+                            !unit.stance && "animate-[bounce_3s_infinite]"
                         )}>
-                            {unit.type === 'hero' ? '🦸' : '⚔️'}
+                            <div className="animate-[spin_10s_linear_infinite]">{unit.type === 'hero' ? '🦸' : '⚔️'}</div>
                         </div>
 
                         {/* Unit Label */}

@@ -53,6 +53,71 @@ export const CombatView: React.FC = () => {
         }
     }, [combat?.currentUnitId]);
 
+    // Floating Text State
+    const [floaters, setFloaters] = React.useState<{ id: string, text: string, color: string, x: number, y: number }[]>([]);
+    const lastEventCountRef = React.useRef(0);
+
+    // Improvement #86: Particle Effects
+    const [particles, setParticles] = React.useState<{ id: string, emoji: string, x: number, y: number, vx: number, vy: number }[]>([]);
+
+    // Spawn particles helper
+    const spawnParticles = React.useCallback((x: number, y: number, type: 'damage' | 'heal' | 'levelup') => {
+        const count = type === 'levelup' ? 10 : 5;
+        const newParticles = Array.from({ length: count }, (_, i) => ({
+            id: `particle-${Date.now()}-${i}`,
+            emoji: type === 'damage' ? '✨' : type === 'heal' ? '💚' : '⭐',
+            x: x + (Math.random() - 0.5) * 30,
+            y: y + (Math.random() - 0.5) * 30,
+            vx: (Math.random() - 0.5) * 4,
+            vy: -2 - Math.random() * 3, // Upward
+        }));
+        setParticles(prev => [...prev, ...newParticles]);
+
+        // Auto remove after animation
+        setTimeout(() => {
+            setParticles(prev => prev.filter(p => !newParticles.find(np => np.id === p.id)));
+        }, 800);
+    }, []);
+
+    // Watch for new visual events
+    React.useEffect(() => {
+        if (!combat || !combat.visualEvents) return;
+
+        const newEvents = combat.visualEvents.slice(lastEventCountRef.current);
+        if (newEvents.length > 0) {
+            lastEventCountRef.current = combat.visualEvents.length;
+
+            const newFloaters = newEvents.map(evt => {
+                const target = combat.units.find(u => u.id === evt.targetId);
+                if (!target) return null;
+                const { x, y } = hexToPixel(target.position);
+
+                // Improvement #86: Spawn particles on hit
+                if (evt.type === 'damage') {
+                    spawnParticles(x, y, 'damage');
+                } else if (evt.type === 'heal') {
+                    spawnParticles(x, y, 'heal');
+                }
+
+                return {
+                    id: evt.id,
+                    text: evt.type === 'miss' ? 'Miss' : evt.value.toString(),
+                    color: evt.type === 'heal' ? 'text-green-400' : evt.type === 'damage' ? 'text-red-500' : 'text-slate-400',
+                    x,
+                    y
+                };
+            }).filter(Boolean) as any[];
+
+            setFloaters(prev => [...prev, ...newFloaters]);
+
+            // Auto remove after animation
+            setTimeout(() => {
+                setFloaters(prev => prev.filter(f => !newFloaters.find(nf => nf.id === f.id)));
+            }, 1000);
+        }
+    }, [combat?.visualEvents, spawnParticles]);
+
+
     if (!combat || !combat.isActive) return null;
 
     // Terrain Colors
@@ -130,6 +195,31 @@ export const CombatView: React.FC = () => {
                                 </div>
                             )
                         })}
+                        {/* Floating Text */}
+                        {floaters.map(f => (
+                            <div
+                                key={f.id}
+                                className={cn("absolute text-2xl font-black drop-shadow-md animate-out zoom-out duration-1000", f.color)}
+                                style={{ left: f.x, top: f.y - 40 }}
+                            >
+                                {f.text}
+                            </div>
+                        ))}
+
+                        {/* Improvement #86: Particle Effects */}
+                        {particles.map(p => (
+                            <div
+                                key={p.id}
+                                className="absolute text-lg pointer-events-none animate-ping"
+                                style={{
+                                    left: p.x,
+                                    top: p.y,
+                                    animation: 'particleFly 0.8s ease-out forwards'
+                                }}
+                            >
+                                {p.emoji}
+                            </div>
+                        ))}
                     </div>
                 </div>
 
@@ -151,12 +241,31 @@ export const CombatView: React.FC = () => {
 
                         {/* Actions */}
                         <div className="flex gap-2 items-center justify-center">
-                            <CombatBtn
-                                label="Attack (1 AP)"
-                                icon="⚔️"
-                                onClick={() => selectedTargetId && combatAction('attack', selectedTargetId)}
-                                disabled={!selectedTargetId}
-                            />
+                            <div className="relative group">
+                                <CombatBtn
+                                    label="Attack (1 AP)"
+                                    icon="⚔️"
+                                    onClick={() => selectedTargetId && combatAction('attack', selectedTargetId)}
+                                    disabled={!selectedTargetId}
+                                />
+                                {selectedTargetId && (
+                                    <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-48 bg-black/90 text-white text-[10px] p-2 rounded shadow-xl border border-red-500/30 hidden group-hover:block z-50 pointer-events-none">
+                                        <div className="font-bold text-red-400 mb-1">Combat Preview</div>
+                                        <div className="flex justify-between">
+                                            <span>Est. Damage:</span>
+                                            <span className="font-mono text-yellow-400">
+                                                {(() => {
+                                                    const attacker = combat.units.find(u => u.id === combat.currentUnitId);
+                                                    const defender = combat.units.find(u => u.id === selectedTargetId);
+                                                    if (!attacker || !defender) return '0';
+                                                    const dmg = Math.max(1, attacker.stats.attack - defender.stats.defense);
+                                                    return `${dmg} (rng: ${dmg - 1}-${dmg + 1})`;
+                                                })()}
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                             <CombatBtn
                                 label="Move (1 AP)"
                                 icon="🦶"
@@ -175,6 +284,12 @@ export const CombatView: React.FC = () => {
                             ))}
 
                             <div className="flex-1"></div>
+                            <CombatBtn
+                                label="Retreat"
+                                icon="🏳️"
+                                onClick={() => useGameStore.getState().retreat()}
+                                className="bg-orange-900/50 border-orange-800 hover:bg-orange-900 mr-2"
+                            />
                             <CombatBtn
                                 label="End Turn"
                                 icon="⌛"

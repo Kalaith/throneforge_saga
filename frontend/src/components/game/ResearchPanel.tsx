@@ -8,10 +8,11 @@ interface ResearchPanelProps {
 }
 
 export const ResearchPanel: React.FC<ResearchPanelProps> = ({ onClose }) => {
-    const { availableTechs, researchedTechIds, currentResearchId, researchProgress, startResearch } = useGameStore();
+    const { availableTechs, researchedTechIds, lockedTechIds, currentResearchId, researchProgress, startResearch } = useGameStore();
 
     const getStatus = (tech: Technology) => {
         if (researchedTechIds.includes(tech.id)) return 'researched';
+        if ((lockedTechIds || []).includes(tech.id)) return 'exclusive_locked'; // Improvement #65
         if (currentResearchId === tech.id) return 'researching';
 
         // Check prerequisites
@@ -55,7 +56,8 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({ onClose }) => {
                                     status === 'researched' ? "bg-green-900/30 border-green-800 opacity-70" :
                                         status === 'researching' ? "bg-purple-900/30 border-purple-500 ring-1 ring-purple-500" :
                                             status === 'locked' ? "bg-slate-800/50 border-slate-800 opacity-50 cursor-not-allowed" :
-                                                "bg-slate-800 border-slate-700 hover:border-purple-400/50 hover:bg-slate-800/80 cursor-pointer"
+                                                status === 'exclusive_locked' ? "bg-slate-900/80 border-slate-900 opacity-30 cursor-not-allowed grayscale" :
+                                                    "bg-slate-800 border-slate-700 hover:border-purple-400/50 hover:bg-slate-800/80 cursor-pointer"
                                 )}
                                 onClick={() => {
                                     if (status === 'available' || status === 'researching') {
@@ -78,6 +80,11 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({ onClose }) => {
                                 {status === 'locked' && (
                                     <div className="text-xs text-red-400 mt-2">
                                         Requires: {tech.prerequisites.map(id => availableTechs.find(t => t.id === id)?.name).join(', ')}
+                                    </div>
+                                )}
+                                {status === 'exclusive_locked' && (
+                                    <div className="text-xs text-slate-500 italic mt-2">
+                                        LOCKED: Exclusive path not chosen.
                                     </div>
                                 )}
 

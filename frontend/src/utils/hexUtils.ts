@@ -39,8 +39,24 @@ export const hexDistance = (a: HexCoordinate, b: HexCoordinate): number => {
     return Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.s - b.s));
 };
 
+export const getNeighbors = (hex: HexCoordinate): HexCoordinate[] => {
+    const directions = [
+        { q: 1, r: 0, s: -1 }, { q: 1, r: -1, s: 0 }, { q: 0, r: -1, s: 1 },
+        { q: -1, r: 0, s: 1 }, { q: -1, r: 1, s: 0 }, { q: 0, r: 1, s: -1 }
+    ];
+    return directions.map(d => ({ q: hex.q + d.q, r: hex.r + d.r, s: hex.s + d.s }));
+};
+
+const NATURAL_WONDERS = [
+    { name: "Mount Doom", type: 'mountain', effect: "+5 Production" },
+    { name: "Fountain of Youth", type: 'water', effect: "Units heal fully" },
+    { name: "Crystal Caves", type: 'mountain', effect: "+5 Science" },
+    { name: "Ancient Ruins", type: 'forest', effect: "+20 Gold" },
+]; // Improvement #33
+
 export const generateMap = (radius: number): Record<string, HexTile> => {
     const tiles: Record<string, HexTile> = {};
+    let placedWonders = 0;
 
     for (let q = -radius; q <= radius; q++) {
         const r1 = Math.max(-radius, -q - radius);
@@ -49,13 +65,50 @@ export const generateMap = (radius: number): Record<string, HexTile> => {
             const s = -q - r;
             const coord = { q, r, s };
             const id = getHexId(coord);
+            const terrain = getRandomTerrain();
+
+            // Check for Wonder Spawn (Improvement #33)
+            let wonderData = undefined;
+            if (placedWonders < 3 && Math.random() < 0.02 && terrain.type !== 'plains' && terrain.type !== 'snow') {
+                const wonderProto = NATURAL_WONDERS[Math.floor(Math.random() * NATURAL_WONDERS.length)];
+                // Simple matching to avoid weird terrains
+                if (wonderProto.type === terrain.type || (wonderProto.type === 'mountain' && terrain.type === 'desert') || (wonderProto.type === 'forest' && terrain.type === 'forest')) {
+                    wonderData = wonderProto;
+                    placedWonders++;
+                }
+            }
+
             tiles[id] = {
                 id,
                 coordinates: coord,
-                terrain: getRandomTerrain(),
-                isVisible: true, // Visible for MVP
+                terrain,
+                isVisible: true,
                 isExplored: true,
+                hasRiver: Math.random() < 0.15, // 15% chance for a river (Improvement #31)
+                hasRoad: Math.random() < 0.10, // 10% chance for an ancient road (Improvement #32)
+                luxuryResource: (!wonderData && Math.random() < 0.05 && terrain.type !== 'water')
+                    ? (['gold_ore', 'gems', 'silk', 'spices'][Math.floor(Math.random() * 4)] as any)
+                    : undefined, // Improvement #5
+
+                // Improvement #8: Strategic Resources (Iron on mountains, Horses on plains, Mithril rare on mountains)
+                strategicResource: (!wonderData && Math.random() < 0.08 && terrain.type !== 'water')
+                    ? (terrain.type === 'mountain'
+                        ? (Math.random() < 0.3 ? 'mithril' : 'iron')
+                        : (terrain.type === 'plains' && Math.random() < 0.5 ? 'horses' : undefined))
+                    : undefined,
+
+                isNaturalWonder: !!wonderData,
+                wonderName: wonderData?.name,
+                wonderEffect: wonderData?.effect
             };
+
+            // Improvement #63: Trigger Eureka for Mining if resource found
+            if (tiles[id].luxuryResource === 'gold_ore' || tiles[id].luxuryResource === 'gems') {
+                // We can't easily trigger the store action here because we are in a utility function.
+                // We should trigger it where map is generated or explored.
+                // Since this is 'generateMap', it happens at start.
+                // It's better to trigger when the USER explores it.
+            }
         }
     }
     return tiles;

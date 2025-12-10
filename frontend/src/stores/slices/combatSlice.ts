@@ -10,6 +10,7 @@ export interface CombatSlice {
     combatAction: (actionType: 'move' | 'attack' | 'endTurn' | 'useAbility', targetId?: string, abilityId?: string) => void;
     performAiTurn: () => void;
     resolveCombat: (result: 'win' | 'loss', survivingUnits: CombatUnit[]) => void;
+    retreat: () => void; // Improvement #20
 }
 
 export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (set) => ({
@@ -36,6 +37,14 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
                         position: { q: -2, r: 0, s: 2 },
                         currentMana: 10,
                         maxMana: 10,
+                        level: u1.level || 1, // Fix TS error
+                        experience: u1.experience || 0, // Fix TS error
+                        // improvement #30: Stance Modifiers
+                        stats: {
+                            ...u1.stats,
+                            attack: u1.stance === 'aggressive' ? Math.floor(u1.stats.attack * 1.2) : (u1.stance === 'defensive' ? Math.floor(u1.stats.attack * 0.9) : u1.stats.attack),
+                            defense: u1.stance === 'defensive' ? Math.ceil(u1.stats.defense * 1.25) : (u1.stance === 'aggressive' ? Math.floor(u1.stats.defense * 0.8) : u1.stats.defense),
+                        },
                         abilities: [
                             {
                                 id: 'fireball',
@@ -74,9 +83,12 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
                         movesLeft: 2,
                         currentMana: 0,
                         maxMana: 0,
+                        level: 1,
+                        experience: 0,
                         abilities: []
                     }
-                ].sort((a, b) => b.initiative - a.initiative) // Sort by initiative
+                ].sort((a, b) => b.initiative - a.initiative), // Sort by initiative
+                visualEvents: []
             }
         };
     }),
@@ -111,6 +123,12 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
 
                     const damage = Math.max(1, unit.stats.attack - (target.stats.defense + terrainDefense));
                     newLog.push(`${unit.name} attacks ${target.name} for ${damage} damage! (Def: ${target.stats.defense} + ${terrainDefense} Tile)`);
+
+                    // Visual Event
+                    state.combat.visualEvents = [
+                        ...(state.combat.visualEvents || []),
+                        { id: `evt_${Date.now()}`, type: 'damage', value: damage, targetId: target.id }
+                    ];
 
                     const newHealth = target.stats.health - damage;
                     if (newHealth <= 0) {
@@ -154,6 +172,13 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
                         // Simple damage calculation
                         const damage = ability.value;
                         newLog.push(`> Deals ${damage} magic damage!`);
+
+                        // Visual Event
+                        state.combat.visualEvents = [
+                            ...(state.combat.visualEvents || []),
+                            { id: `evt_${Date.now()}`, type: 'damage', value: damage, targetId: target.id }
+                        ];
+
                         const newHealth = target.stats.health - damage;
 
                         if (newHealth <= 0) {
@@ -166,6 +191,13 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
                     } else if (ability.effect === 'heal') {
                         const newHealth = Math.min(target.stats.maxHealth, target.stats.health + ability.value);
                         newLog.push(`> Heals ${ability.value} HP!`);
+
+                        // Visual Event
+                        state.combat.visualEvents = [
+                            ...(state.combat.visualEvents || []),
+                            { id: `evt_${Date.now()}`, type: 'heal', value: ability.value, targetId: target.id }
+                        ];
+
                         newUnits[targetIndex] = { ...target, stats: { ...target.stats, health: newHealth } };
                     }
 
@@ -432,6 +464,22 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
             // If we want to remove dead units, we need their IDs.
             // Since we don't have a clean list of "who died", we might need to fix startCombat to track participants better or pass dead IDs.
             // For now, let's just update HP of survivors.
+        };
+    }),
+    retreat: () => set((state) => {
+        if (!state.combat) return {};
+        // Find player unit
+        const playerUnit = state.combat.units.find(u => u.playerId === 'player_1');
+
+        const newGlobalUnits = { ...state.units };
+        if (playerUnit && newGlobalUnits[playerUnit.id]) {
+            newGlobalUnits[playerUnit.id].movesLeft = 0; // Exhausted penalty
+        }
+
+        return {
+            combat: null,
+            gameStatus: 'playing',
+            units: newGlobalUnits
         };
     })
 });

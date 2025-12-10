@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../utils/cn';
+import { getNeighbors, getHexId } from '../../utils/hexUtils';
 
 interface MainLayoutProps {
     children: React.ReactNode;
@@ -16,12 +17,15 @@ import { DiplomacyPanel } from '../game/DiplomacyPanel';
 import { GAME_CONFIG } from '../../data/gameConfig';
 
 export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
-    const { turn, resources, nextTurn, cities, units, selectedTileId, selectTile, selectUnit, updateResources, addResearchPoints } = useGameStore();
+    const { turn, resources, nextTurn, cities, units, selectedTileId, selectTile, selectUnit, updateResources, addResearchPoints, updateCity } = useGameStore();
 
     // Check if selected tile has a city
     const selectedCity = selectedTileId ? Object.values(cities).find(c => c.tileId === selectedTileId) : null;
     const [showResearch, setShowResearch] = React.useState(false);
     const [showDiplomacy, setShowDiplomacy] = React.useState(false);
+
+    // Deconstruct for easier access
+    const { isGoldenAge, goldenAgeTurnsLeft, goldenAgePoints } = useGameStore();
 
     const handleCityNav = () => {
         const firstCity = Object.values(cities)[0];
@@ -42,13 +46,88 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
     const handleNextTurn = () => {
         nextTurn();
+
+        // --- AUTO EXPLORE LOGIC (Improvement #51) ---
+        // Move units with auto-explore enabled using their newly refreshed moves
+        // We use getState() to ensure we have the very latest state after nextTurn()
+        const currentState = useGameStore.getState();
+        const currentUnits = currentState.units;
+        const currentTiles = currentState.tiles;
+
+        Object.values(currentUnits).forEach(unit => {
+            if (unit.isAutoExploring && unit.movesLeft > 0) {
+                const tile = currentTiles[unit.tileId];
+                if (!tile) return;
+
+                const neighbors = getNeighbors(tile.coordinates);
+                let bestTargetId: string | null = null;
+
+                // 1. Prioritize Unexplored
+                const unexplored = neighbors.find(n => {
+                    const id = getHexId(n);
+                    return currentTiles[id] && !currentTiles[id].isExplored;
+                });
+
+                if (unexplored) {
+                    bestTargetId = getHexId(unexplored);
+                } else {
+                    // 2. Random valid move (wandering)
+                    const validNeighbors = neighbors.filter(n => {
+                        const id = getHexId(n);
+                        // Check if tile exists and is not water (unless boat? MVP: water is wall)
+                        const t = currentTiles[id];
+                        return t && t.terrain.type !== 'water';
+                    });
+
+                    if (validNeighbors.length > 0) {
+                        const random = validNeighbors[Math.floor(Math.random() * validNeighbors.length)];
+                        bestTargetId = getHexId(random);
+                    }
+                }
+
+                if (bestTargetId) {
+                    currentState.moveUnit(unit.id, bestTargetId);
+
+                    // Improvement #63: Trigger Eureka if we auto-explore onto a luxury
+                    const newTile = currentState.tiles[bestTargetId];
+                    if (newTile && (newTile.luxuryResource === 'gold_ore' || newTile.luxuryResource === 'gems')) {
+                        currentState.triggerEureka('mining');
+                    }
+                    if (newTile && newTile.isNaturalWonder) {
+                        currentState.triggerEureka('magic_theory'); // Improvement #63
+                    }
+
+                    // Re-enable auto-explore because moveUnit disables it by default (we need to override that or just re-enable it)
+                    // Actually moveUnit in slice sets isAutoExploring = false. 
+                    // Use a hack or update slice to allow "silent" moves?
+                    // Better: Update slice to have "moveUnit(id, target, isAutoResponse?)"
+                    // For now, simpler: Just set it back to true
+                    useGameStore.getState().toggleAutoExplore(unit.id); // Toggle back on (false->true)
+                }
+            }
+        });
+
         // Simple resource generation logic
         const cityCount = Object.values(cities).length;
-        const goldIncome = GAME_CONFIG.ECONOMY.BASE_GOLD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_GOLD_MULTIPLIER;
+        // Calculate Specialist Yields (Improvement #2)
+        let specialistScience = 0;
+        let specialistGold = 0;
+
+        Object.values(cities).forEach(city => {
+            city.buildings.forEach(b => {
+                const assigned = b.assignedSpecialists || 0;
+                if (assigned > 0) {
+                    if (b.specialistType === 'scientist') specialistScience += (assigned * 3); // +3 Science per scientist
+                    if (b.specialistType === 'merchant') specialistGold += (assigned * 5); // +5 Gold per merchant
+                }
+            });
+        });
+
+        const goldIncome = GAME_CONFIG.ECONOMY.BASE_GOLD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_GOLD_MULTIPLIER + specialistGold;
         const manaIncome = GAME_CONFIG.ECONOMY.BASE_MANA_INCOME;
         const foodIncome = GAME_CONFIG.ECONOMY.BASE_FOOD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_FOOD_MULTIPLIER;
         const prodIncome = GAME_CONFIG.ECONOMY.BASE_PROD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_PROD_MULTIPLIER;
-        const scienceIncome = GAME_CONFIG.ECONOMY.BASE_SCIENCE_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_SCIENCE_MULTIPLIER;
+        const scienceIncome = GAME_CONFIG.ECONOMY.BASE_SCIENCE_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_SCIENCE_MULTIPLIER + specialistScience;
 
         updateResources({
             gold: resources.gold + goldIncome,
@@ -59,6 +138,105 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         });
 
         addResearchPoints(scienceIncome);
+
+        // --- ECONOMY UPDATE (Improvements #9, #12) ---
+        let totalMaintenance = 0;
+        let corruptionCost = 0;
+
+        // 1. Calculate Corruption
+        if (cityCount > GAME_CONFIG.CORRUPTION.START_CITY_COUNT) {
+            const extraCities = cityCount - GAME_CONFIG.CORRUPTION.START_CITY_COUNT;
+            // % calculation of base income? Let's just deduct flat gold for MVP simplicity or % of gross
+            // Let's do % of gross gold income
+            corruptionCost = (goldIncome * (extraCities * GAME_CONFIG.CORRUPTION.GOLD_PENALTY_PER_EXTRA_CITY));
+        }
+
+        // 2. Calculate Building Maintenance
+        Object.values(cities).forEach(city => {
+            city.buildings.forEach(b => {
+                totalMaintenance += (b.level * GAME_CONFIG.MAINTENANCE.BUILDING_COST_PER_LEVEL);
+            });
+        });
+
+        // 3. Unit Maintenance (Flat estimate for now)
+        const unitCount = Object.values(units).length;
+        totalMaintenance += (unitCount * GAME_CONFIG.MAINTENANCE.BASE_UNIT_COST);
+
+
+        // Happiness Update Logic
+        // For MVP, happiness decreases by population and increases by base + amenities
+        // We modify global gold/science based on average happiness
+        let totalHappiness = 0;
+        let totalMaxHappiness = 0;
+
+        // Improvement #11: Get tax rate for happiness penalty
+        const taxRate = useGameStore.getState().taxRate;
+        const taxPenalty = Math.floor((taxRate - 50) / 10); // 50% = no penalty, higher = negative happiness
+
+        Object.values(cities).forEach(city => {
+            const happinessCost = city.population * GAME_CONFIG.HAPPINESS.COST_PER_POPULATION;
+            const currentHappiness = GAME_CONFIG.HAPPINESS.INITIAL_HAPPINESS + (city.amenities || 0) - happinessCost - taxPenalty;
+
+            updateCity(city.id, { happiness: currentHappiness });
+
+            totalHappiness += currentHappiness;
+            totalMaxHappiness += GAME_CONFIG.HAPPINESS.INITIAL_HAPPINESS; // Baseline relative
+        });
+
+        // Effect of Global Happiness (Simplification for MVP)
+        const avgHappiness = cityCount > 0 ? totalHappiness / cityCount : 0;
+        let incomeModifier = 1.0;
+
+        if (avgHappiness > GAME_CONFIG.HAPPINESS.HAPPY_THRESHOLD) {
+            incomeModifier = GAME_CONFIG.HAPPINESS.BONUS_MULTIPLIER;
+        } else if (avgHappiness < GAME_CONFIG.HAPPINESS.UNHAPPY_THRESHOLD) {
+            incomeModifier = GAME_CONFIG.HAPPINESS.PENALTY_MULTIPLIER;
+        }
+
+        // Improvement #10: Golden Ages
+        // 1. Accumulate points if happy
+        let gaPointsThisTurn = 0;
+        if (avgHappiness > 0) {
+            gaPointsThisTurn = Math.floor(avgHappiness) * GAME_CONFIG.GOLDEN_AGE.POINTS_PER_EXCESS_HAPPINESS;
+            // Add points (we can use action or setState directly if exposed)
+            useGameStore.getState().addGoldenAgePoints(gaPointsThisTurn);
+        }
+
+        // 2. Trigger Golden Age if threshold met
+        if (!isGoldenAge && (goldenAgePoints + gaPointsThisTurn) >= GAME_CONFIG.GOLDEN_AGE.THRESHOLD) {
+            // Trigger!
+            // We need an action to START golden age? Or just set state.
+            // addGoldenAgePoints logic in slice didn't reset points or set bool.
+            // We should add 'startGoldenAge' action to slice or do manual setState.
+            // Manual setState for MVP speed:
+            useGameStore.setState({
+                isGoldenAge: true,
+                goldenAgeTurnsLeft: GAME_CONFIG.GOLDEN_AGE.DURATION,
+                goldenAgePoints: 0 // Reset
+            });
+            alert("GOLDEN AGE STARTED! (+50% Yields)");
+        }
+
+        // 3. Apply Golden Age Modifier
+        if (isGoldenAge) {
+            incomeModifier *= GAME_CONFIG.GOLDEN_AGE.MULTIPLIER;
+        }
+
+        // Apply modifiers to Science and Gold
+        // Apply modifiers to Science and Gold
+        // Calculate Net Gold - Improvement #11: Apply tax rate multiplier
+        const taxMultiplier = taxRate / 50; // 50% = 1x, 100% = 2x, 0% = 0x
+        const grossGold = goldIncome * incomeModifier * taxMultiplier;
+        const netGold = grossGold - totalMaintenance - corruptionCost;
+
+        updateResources({
+            ...resources,
+            gold: Math.floor(resources.gold + netGold), // Allow negative? Yes, debt.
+            science: resources.science + (scienceIncome * incomeModifier),
+            mana: resources.mana + manaIncome,
+            food: resources.food + foodIncome,
+            production: resources.production + prodIncome
+        });
 
         // Simulate population growth or building progress here later
     };
@@ -88,6 +266,46 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                         <div className="flex justify-between text-green-400"><span>Food</span><span>{resources.food}</span></div>
                         <div className="flex justify-between text-amber-500"><span>Prod</span><span>{resources.production}</span></div>
                         <div className="flex justify-between text-purple-400"><span>Sci</span><span>{resources.science}</span></div>
+
+                        {/* Golden Age Indicator */}
+                        <div className="mt-2 pt-2 border-t border-slate-700">
+                            {isGoldenAge ? (
+                                <div className="text-yellow-300 font-bold animate-pulse text-center text-[10px] uppercase">
+                                    Golden Age ({goldenAgeTurnsLeft})!
+                                </div>
+                            ) : (
+                                <div className="text-[10px] text-slate-500 flex justify-between">
+                                    <span>Age Progress</span>
+                                    <span>{goldenAgePoints}/{GAME_CONFIG.GOLDEN_AGE.THRESHOLD}</span>
+                                </div>
+                            )}
+                            {!isGoldenAge && (
+                                <div className="w-full h-1 bg-slate-700 rounded-full mt-1">
+                                    <div className="h-full bg-yellow-500" style={{ width: `${Math.min(100, (goldenAgePoints / GAME_CONFIG.GOLDEN_AGE.THRESHOLD) * 100)}%` }}></div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Improvement #11: Tax Rate Slider */}
+                        <div className="mt-2 pt-2 border-t border-slate-700">
+                            <div className="text-[10px] text-slate-500 flex justify-between mb-1">
+                                <span>Tax Rate</span>
+                                <span className="text-yellow-400">{useGameStore.getState().taxRate}%</span>
+                            </div>
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                step="10"
+                                value={useGameStore.getState().taxRate}
+                                onChange={(e) => useGameStore.getState().setTaxRate(parseInt(e.target.value))}
+                                className="w-full h-1 appearance-none bg-slate-700 rounded-full cursor-pointer accent-yellow-500"
+                            />
+                            <div className="text-[9px] text-slate-600 flex justify-between mt-0.5">
+                                <span>+Happiness</span>
+                                <span>+Gold</span>
+                            </div>
+                        </div>
                     </div>
 
                     <button
@@ -113,7 +331,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 <QuestPanel />
                 {showResearch && <ResearchPanel onClose={() => setShowResearch(false)} />}
                 {showDiplomacy && <DiplomacyPanel onClose={() => setShowDiplomacy(false)} />}
-                {cities['victory_city'] && <VictoryScreen onClose={() => {/* Dismiss logic if needed */ }} />}
+                {useGameStore.getState().gameStatus === 'victory' && (
+                    <VictoryScreen onClose={() => useGameStore.setState({ gameStatus: 'playing' })} />
+                )}
             </main>
         </div>
     );

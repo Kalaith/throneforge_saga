@@ -19,8 +19,14 @@ export interface HexTile {
     resource?: string;
     cityId?: string;
     unitId?: string;
+    hasRiver?: boolean; // Improvement #31
+    hasRoad?: boolean;  // Improvement #32
+    luxuryResource?: 'gold_ore' | 'gems' | 'silk' | 'spices'; // Improvement #5
+    strategicResource?: 'iron' | 'horses' | 'mithril'; // Improvement #8
+    isNaturalWonder?: boolean; // Improvement #33
+    wonderName?: string;       // Improvement #33
+    wonderEffect?: string;
 }
-
 export interface GameConfig {
     mapSize: number; // Radius of the hex map
 }
@@ -33,13 +39,6 @@ export interface PlayerResource {
     science: number;
 }
 
-export interface Building {
-    id: string;
-    type: 'barracks' | 'market' | 'farm' | 'mine' | 'library' | 'wall';
-    name: string;
-    level: number;
-}
-
 export interface City {
     id: string;
     name: string;
@@ -49,6 +48,20 @@ export interface City {
     buildings: Building[];
     productionQueue: string[]; // IDs of things being built
     currentProductionProgress: number;
+    happiness: number; // Current happiness level
+    amenities: number; // Amenities providing happiness
+}
+
+export interface Building {
+    id: string;
+    type: 'barracks' | 'market' | 'farm' | 'mine' | 'library' | 'wall';
+    name: string;
+    level: number;
+    maintenanceCost: number; // Improvement #12
+    maxLevel?: number; // Improvement #3
+    specialistSlots?: number; // Improvement #2
+    assignedSpecialists?: number; // Improvement #2
+    specialistType?: 'scientist' | 'merchant' | 'worker'; // Improvement #2
 }
 
 export interface Unit {
@@ -57,6 +70,8 @@ export interface Unit {
     name: string;
     playerId: string;
     tileId: string;
+    level: number; // Improvement #16
+    experience: number; // Improvement #16
     stats: {
         attack: number;
         defense: number;
@@ -66,6 +81,10 @@ export interface Unit {
         maxHealth: number;
     };
     movesLeft: number;
+    isAutoExploring?: boolean; // Improvement #51
+    isFortified?: boolean;     // Improvement #30 (Old Fortify)
+    stance?: 'normal' | 'aggressive' | 'defensive'; // Improvement #30 (Formations)
+    promotions?: string[];     // Improvement #14
 }
 
 export interface Hero extends Unit {
@@ -110,6 +129,12 @@ export interface CombatState {
     log: string[];
     gridSize: number; // Radius of combat arena
     tiles: Record<string, HexTile>;
+    visualEvents?: {
+        id: string;
+        type: 'damage' | 'heal' | 'miss';
+        value: number;
+        targetId: string;
+    }[];
 }
 
 export interface Technology {
@@ -119,11 +144,13 @@ export interface Technology {
     cost: number;
     prerequisites: readonly string[];
     category: 'military' | 'magic' | 'economy';
+    exclusiveWith?: string[]; // Improvement #65
 }
 
 export interface ResearchState {
     availableTechs: Technology[];
     researchedTechIds: string[];
+    lockedTechIds: string[]; // Improvement #65
     currentResearchId: string | null;
     researchProgress: number; // Current accumulated points for the active research
 }
