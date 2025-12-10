@@ -6,9 +6,12 @@ import { GAME_CONFIG } from '../../data/gameConfig'; // Import Config
 export interface UnitSlice {
     units: Record<string, Unit>;
     selectedUnitId: string | null;
+    lastMoveHistory: { unitId: string, prevTileId: string } | null; // Improvement #71
     addUnit: (unit: Unit) => void;
     selectUnit: (unitId: string | null) => void;
     moveUnit: (unitId: string, targetTileId: string) => void;
+    undoLastMove: () => void; // Improvement #71
+    selectNextUnit: () => void; // Improvement #73
     toggleAutoExplore: (unitId: string) => void;
     setStance: (unitId: string, stance: 'normal' | 'aggressive' | 'defensive') => void;
     promoteUnit: (unitId: string, promotionId: string) => void; // Improvement #14
@@ -17,6 +20,7 @@ export interface UnitSlice {
 export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set) => ({
     units: {},
     selectedUnitId: null,
+    lastMoveHistory: null, // Improvement #71
     addUnit: (unit) => set((state) => ({ units: { ...state.units, [unit.id]: unit } })),
     selectUnit: (unitId) => set({ selectedUnitId: unitId, selectedTileId: null }),
     moveUnit: (unitId, targetTileId) => set((state) => {
@@ -36,6 +40,8 @@ export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set)
         if (unit.movesLeft < moveCost) return {};
 
         return {
+            // Improvement #71: Track last move for undo
+            lastMoveHistory: { unitId, prevTileId: unit.tileId },
             units: {
                 ...state.units,
                 [unitId]: {
@@ -48,6 +54,37 @@ export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set)
             }
         };
     }),
+
+    // Improvement #71: Undo last move
+    undoLastMove: () => set((state) => {
+        if (!state.lastMoveHistory) return {};
+        const { unitId, prevTileId } = state.lastMoveHistory;
+        const unit = state.units[unitId];
+        if (!unit) return {};
+
+        return {
+            lastMoveHistory: null,
+            units: {
+                ...state.units,
+                [unitId]: {
+                    ...unit,
+                    tileId: prevTileId,
+                    movesLeft: unit.movesLeft + 1 // Refund one move
+                }
+            }
+        };
+    }),
+
+    // Improvement #73: Cycle to next unit with moves
+    selectNextUnit: () => set((state) => {
+        const unitList = Object.values(state.units).filter(u => u.movesLeft > 0);
+        if (unitList.length === 0) return {};
+
+        const currentIndex = unitList.findIndex(u => u.id === state.selectedUnitId);
+        const nextIndex = (currentIndex + 1) % unitList.length;
+        return { selectedUnitId: unitList[nextIndex].id };
+    }),
+
     toggleAutoExplore: (unitId) => set((state) => {
         const unit = state.units[unitId];
         if (!unit) return {};

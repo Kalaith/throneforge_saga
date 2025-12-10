@@ -25,7 +25,75 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     const [showDiplomacy, setShowDiplomacy] = React.useState(false);
 
     // Deconstruct for easier access
-    const { isGoldenAge, goldenAgeTurnsLeft, goldenAgePoints } = useGameStore();
+    const { isGoldenAge, goldenAgeTurnsLeft, goldenAgePoints, selectedUnitId } = useGameStore();
+
+    // Improvement #77: Keyboard Shortcuts
+    React.useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            // Ignore if typing in input
+            if ((e.target as HTMLElement).tagName === 'INPUT') return;
+
+            switch (e.key.toLowerCase()) {
+                case 'enter':
+                case ' ':
+                    if (!e.shiftKey) handleNextTurn();
+                    break;
+                case 'c':
+                    handleCityNav();
+                    break;
+                case 'h':
+                    handleHeroNav();
+                    break;
+                case 'r':
+                    setShowResearch(prev => !prev);
+                    setShowDiplomacy(false);
+                    break;
+                case 'd':
+                    setShowDiplomacy(prev => !prev);
+                    setShowResearch(false);
+                    break;
+                case 'escape':
+                    selectTile(null);
+                    selectUnit(null);
+                    setShowResearch(false);
+                    setShowDiplomacy(false);
+                    break;
+                case 'a':
+                    // Attack with selected unit
+                    if (selectedUnitId) {
+                        useGameStore.getState().startCombat(selectedUnitId);
+                    }
+                    break;
+                case 'z':
+                    // Improvement #71: Undo
+                    useGameStore.getState().undoLastMove();
+                    break;
+                case 'n':
+                    // Improvement #73: Next unit
+                    useGameStore.getState().selectNextUnit();
+                    break;
+                case 'f5':
+                    // Improvement #72: Quick Save
+                    e.preventDefault();
+                    localStorage.setItem('throneforge_quicksave', JSON.stringify(useGameStore.getState()));
+                    useGameStore.getState().addNotification('Game saved!');
+                    break;
+                case 'f9':
+                    // Improvement #72: Quick Load
+                    e.preventDefault();
+                    const saved = localStorage.getItem('throneforge_quicksave');
+                    if (saved) {
+                        const state = JSON.parse(saved);
+                        useGameStore.setState(state);
+                        useGameStore.getState().addNotification('Game loaded!');
+                    }
+                    break;
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [selectedUnitId]);
 
     const handleCityNav = () => {
         const firstCity = Object.values(cities)[0];
@@ -256,6 +324,20 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                     <NavButton label="Heroes" icon="🦸" onClick={handleHeroNav} />
                     <NavButton label="Research" icon="🧪" onClick={() => { setShowResearch(true); setShowDiplomacy(false); }} active={showResearch} />
                     <NavButton label="Diplomacy" icon="📜" onClick={() => { setShowDiplomacy(true); setShowResearch(false); }} active={showDiplomacy} />
+
+                    {/* Improvement #76: Notifications Log */}
+                    <div className="mt-4 hidden lg:block">
+                        <div className="text-[9px] text-slate-500 uppercase tracking-wider mb-1">Recent Events</div>
+                        <div className="bg-slate-800/50 p-2 rounded h-24 overflow-y-auto text-[10px] text-slate-400 space-y-0.5">
+                            {useGameStore.getState().notifications.length === 0 ? (
+                                <div className="text-slate-600 italic">No events yet...</div>
+                            ) : (
+                                useGameStore.getState().notifications.slice().reverse().map((n, i) => (
+                                    <div key={i} className="truncate">{n}</div>
+                                ))
+                            )}
+                        </div>
+                    </div>
                 </nav>
 
                 <div className="mt-auto space-y-4">
@@ -306,7 +388,43 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                                 <span>+Gold</span>
                             </div>
                         </div>
+
+                        {/* Improvement #84: Theme Switcher */}
+                        <div className="mt-2 pt-2 border-t border-slate-700 flex gap-1">
+                            {(['dark', 'light', 'retro'] as const).map(t => (
+                                <button
+                                    key={t}
+                                    onClick={() => useGameStore.setState({ theme: t })}
+                                    className={cn(
+                                        "flex-1 px-1 py-0.5 text-[9px] rounded border transition-colors",
+                                        useGameStore.getState().theme === t
+                                            ? "bg-indigo-600 border-indigo-500 text-white"
+                                            : "bg-slate-800 border-slate-700 text-slate-500 hover:border-slate-600"
+                                    )}
+                                >
+                                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                                </button>
+                            ))}
+                        </div>
                     </div>
+
+                    {/* Improvement #82: End Turn Warning */}
+                    {(() => {
+                        const idleUnits = Object.values(units).filter(u => u.movesLeft > 0);
+                        const idleCities = Object.values(cities).filter(c => c.productionQueue.length === 0);
+                        const hasIdleUnits = idleUnits.length > 0;
+                        const hasIdleCities = idleCities.length > 0;
+
+                        if (hasIdleUnits || hasIdleCities) {
+                            return (
+                                <div className="text-[10px] text-amber-400 bg-amber-900/30 p-2 rounded border border-amber-700/30 mb-2">
+                                    ⚠️ {hasIdleUnits && `${idleUnits.length} unit(s) can still move. `}
+                                    {hasIdleCities && `${idleCities.length} city(s) idle.`}
+                                </div>
+                            );
+                        }
+                        return null;
+                    })()}
 
                     <button
                         onClick={handleNextTurn}

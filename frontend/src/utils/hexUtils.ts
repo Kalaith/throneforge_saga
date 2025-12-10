@@ -99,7 +99,10 @@ export const generateMap = (radius: number): Record<string, HexTile> => {
 
                 isNaturalWonder: !!wonderData,
                 wonderName: wonderData?.name,
-                wonderEffect: wonderData?.effect
+                wonderEffect: wonderData?.effect,
+
+                // Improvement #34: Ruins/Dungeons
+                hasRuins: !wonderData && Math.random() < 0.05 && terrain.type === 'plains'
             };
 
             // Improvement #63: Trigger Eureka for Mining if resource found

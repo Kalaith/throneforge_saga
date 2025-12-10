@@ -6,6 +6,7 @@ export interface PlayerSlice {
     gameStatus: 'menu' | 'playing' | 'combat' | 'victory' | 'defeat';
     timeOfDay: 'morning' | 'day' | 'evening' | 'night'; // Improvement #65
     weather: 'clear' | 'rain' | 'snow' | 'storm';       // Improvement #35
+    theme: 'dark' | 'light' | 'retro'; // Improvement #84
     resources: PlayerResource;
     maxResources: PlayerResource; // Improvement #4
     turn: number;
@@ -15,12 +16,18 @@ export interface PlayerSlice {
     isGoldenAge: boolean;
     goldenAgeTurnsLeft: number;
     taxRate: number; // Improvement #11: 0-100
+    notifications: string[]; // Improvement #76
+    reputation: number; // Improvement #52 (0-100, warmonger penalty)
+    errorLog: string[]; // Improvement #100
 
     // Actions for Golden Age? Maybe just update in nextTurn?
     // We can expose setGoldenAge actions if needed, or handle in MainLayout via set()
     // Ideally slice actions handle logic.
     addGoldenAgePoints: (amount: number) => void;
     setTaxRate: (rate: number) => void; // Improvement #11
+    addNotification: (msg: string) => void; // Improvement #76
+    modifyReputation: (amount: number) => void; // Improvement #52
+    logError: (error: string) => void; // Improvement #100
 
     startGame: () => void;
     nextTurn: () => void;
@@ -47,11 +54,15 @@ export const createPlayerSlice: StateCreator<GameState, [], [], PlayerSlice> = (
     currentPlayerId: 'player_1',
     timeOfDay: 'day',
     weather: 'clear',
+    theme: 'dark', // Improvement #84
 
     goldenAgePoints: 0,
     isGoldenAge: false,
     goldenAgeTurnsLeft: 0,
     taxRate: 50, // Improvement #11: Default 50%
+    notifications: [], // Improvement #76
+    reputation: 100, // Improvement #52: Start neutral (100 = good)
+    errorLog: [], // Improvement #100
 
     addGoldenAgePoints: (amount) => set((state) => {
         // This is a simple setter, but actual trigger logic might be elsewhere or here?
@@ -60,6 +71,20 @@ export const createPlayerSlice: StateCreator<GameState, [], [], PlayerSlice> = (
     }),
 
     setTaxRate: (rate) => set({ taxRate: Math.max(0, Math.min(100, rate)) }),
+
+    addNotification: (msg) => set((state) => ({
+        notifications: [...state.notifications.slice(-9), `[T${state.turn}] ${msg}`] // Keep last 10
+    })),
+
+    // Improvement #52: Reputation System
+    modifyReputation: (amount) => set((state) => ({
+        reputation: Math.max(0, Math.min(100, state.reputation + amount))
+    })),
+
+    // Improvement #100: Error Logging
+    logError: (error) => set((state) => ({
+        errorLog: [...state.errorLog.slice(-49), `[${new Date().toISOString()}] ${error}`] // Keep last 50
+    })),
 
     startGame: () => set({ gameStatus: 'playing' }),
 

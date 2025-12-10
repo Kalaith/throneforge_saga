@@ -11,7 +11,7 @@ export const UnitPanel: React.FC = () => {
     if (!unit) return null;
 
     return (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-96 bg-slate-900/95 border border-slate-700/50 rounded-xl shadow-2xl p-4 backdrop-blur-md z-30 animate-in slide-in-from-bottom-10 fade-in duration-300">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 w-96 bg-slate-900/95 border border-slate-700/50 rounded-xl shadow-2xl p-4 backdrop-blur-md z-30 animate-slide-in-bottom">
             <div className="flex items-start gap-4">
                 {/* Unit Portrait */}
                 <div className="w-16 h-16 rounded-full bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-3xl shadow-lg border-2 border-indigo-300/30">
@@ -128,6 +128,22 @@ export const UnitPanel: React.FC = () => {
                     className={unit.isAutoExploring ? "bg-indigo-600 hover:bg-indigo-500" : ""}
                 />
                 <ActionButton label="Skip" hotkey="Space" />
+
+                {/* Improvement #71: Undo Button */}
+                <ActionButton
+                    label="Undo"
+                    hotkey="Z"
+                    active={!!useGameStore.getState().lastMoveHistory}
+                    onClick={() => useGameStore.getState().undoLastMove()}
+                />
+
+                {/* Improvement #73: Next Unit */}
+                <ActionButton
+                    label="Next"
+                    hotkey="N"
+                    active={true}
+                    onClick={() => useGameStore.getState().selectNextUnit()}
+                />
             </div>
         </div>
     );

@@ -26,6 +26,8 @@ export interface HexTile {
     isNaturalWonder?: boolean; // Improvement #33
     wonderName?: string;       // Improvement #33
     wonderEffect?: string;
+    hasRuins?: boolean; // Improvement #34
+    ruinsExplored?: boolean; // Improvement #34
 }
 export interface GameConfig {
     mapSize: number; // Radius of the hex map
@@ -85,6 +87,8 @@ export interface Unit {
     isFortified?: boolean;     // Improvement #30 (Old Fortify)
     stance?: 'normal' | 'aggressive' | 'defensive'; // Improvement #30 (Formations)
     promotions?: string[];     // Improvement #14
+    isStealthed?: boolean;     // Improvement #22 (Ambush Invisibility)
+    morale?: number;           // Improvement #23 (0-100, affects combat effectiveness)
 }
 
 export interface Hero extends Unit {

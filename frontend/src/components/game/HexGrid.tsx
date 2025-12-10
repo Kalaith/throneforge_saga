@@ -8,7 +8,7 @@ import { type HexTile, type City, type Unit } from '../../types/game';
 import { GAME_CONFIG } from '../../data/gameConfig';
 
 export const HexGrid: React.FC = () => {
-    const { tiles, cities, initializeMap, addCity, addUnit, selectedTileId, selectedUnitId, selectTile, cameraPosition, updateCamera, timeOfDay, weather } = useGameStore();
+    const { tiles, cities, units, initializeMap, addCity, addUnit, selectedTileId, selectedUnitId, selectTile, cameraPosition, updateCamera, timeOfDay, weather } = useGameStore();
     const mapRef = useRef<HTMLDivElement>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
@@ -166,6 +166,50 @@ export const HexGrid: React.FC = () => {
                 Zoom: {cameraPosition.zoom.toFixed(2)} | X: {cameraPosition.x.toFixed(0)} Y: {cameraPosition.y.toFixed(0)}
             </div>
 
+            {/* Improvement #39: Minimap */}
+            <div className="absolute bottom-4 right-4 w-32 h-32 bg-slate-900/90 border border-slate-700 rounded-lg overflow-hidden backdrop-blur-sm">
+                <div className="absolute inset-1">
+                    {Object.values(tiles).map(tile => {
+                        // Render tiny tile representations
+                        const scale = 2;
+                        const x = (tile.coordinates.q * 3 + tile.coordinates.r * 1.5) * scale + 60;
+                        const y = tile.coordinates.r * 2.6 * scale + 60;
+                        const terrainColor =
+                            tile.terrain.type === 'water' ? '#1e3a5f' :
+                                tile.terrain.type === 'mountain' ? '#64748b' :
+                                    tile.terrain.type === 'forest' ? '#166534' :
+                                        '#22c55e';
+                        const hasCity = !!Object.values(cities).find(c => c.tileId === tile.id);
+                        const hasUnit = !!Object.values(units).find(u => u.tileId === tile.id);
+
+                        return (
+                            <div
+                                key={`mini-${tile.id}`}
+                                className="absolute w-1.5 h-1.5 rounded-sm"
+                                style={{
+                                    left: x,
+                                    top: y,
+                                    backgroundColor: hasCity ? '#facc15' : hasUnit ? '#818cf8' : terrainColor
+                                }}
+                            />
+                        );
+                    })}
+                    {/* Camera viewport indicator */}
+                    <div
+                        className="absolute border border-white/50 pointer-events-none"
+                        style={{
+                            left: 60 - cameraPosition.x / 15,
+                            top: 60 - cameraPosition.y / 15,
+                            width: 30 / cameraPosition.zoom,
+                            height: 30 / cameraPosition.zoom
+                        }}
+                    />
+                </div>
+                <div className="absolute bottom-0 left-0 right-0 bg-slate-800/80 text-[8px] text-center text-slate-400 py-0.5">
+                    MINIMAP
+                </div>
+            </div>
+
             {selectedTileId && (
                 <div className="absolute bottom-4 left-4 right-4 md:right-auto md:w-64 bg-slate-900/90 border border-indigo-500/30 p-4 rounded-lg shadow-xl backdrop-blur-md">
                     <h3 className="text-indigo-300 font-bold mb-1">Selected Hex</h3>
@@ -196,7 +240,8 @@ const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSel
     // Terrain Colors
     const getTerrainColor = (t: string) => {
         switch (t) {
-            case 'water': return 'bg-blue-600';
+            // Improvement #93: Water Shaders - animated water tile
+            case 'water': return 'bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-600 animate-pulse';
             case 'forest': return 'bg-emerald-700';
             case 'mountain': return 'bg-slate-600';
             case 'desert': return 'bg-amber-300';
@@ -295,10 +340,29 @@ const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSel
                         <div className="text-[8px] font-bold text-yellow-200 bg-black/60 px-1 rounded backdrop-blur-sm -mt-1">{tile.wonderName}</div>
                     </div>
                 )}
+
+                {/* Improvement #34: Ruins/Dungeons */}
+                {tile.hasRuins && !tile.ruinsExplored && (
+                    <div className="absolute top-1/4 left-1/2 -ml-2 text-lg z-15 animate-pulse" title="Ancient Ruins - Explore for rewards!">
+                        🏛️
+                    </div>
+                )}
+
+                {/* Improvement #92: City Sprawl - Show houses around city based on population */}
+                {city && city.population > 1 && (
+                    <div className="absolute inset-0 pointer-events-none">
+                        {city.population > 2 && <span className="absolute top-1/4 left-1/4 text-[8px]">🏠</span>}
+                        {city.population > 3 && <span className="absolute top-1/4 right-1/4 text-[8px]">🏠</span>}
+                        {city.population > 5 && <span className="absolute bottom-1/4 left-1/4 text-[8px]">🏘️</span>}
+                        {city.population > 7 && <span className="absolute bottom-1/4 right-1/4 text-[8px]">🏘️</span>}
+                    </div>
+                )}
             </div>
 
-            {/* Fog Overlay (Explored but not visible) */}
-            {!isVisible && <div className="absolute inset-0 bg-slate-900/60 pointer-events-none" />}
+            {/* Improvement #45: Fog of War Smoothing - soft gradient overlay */}
+            {!isVisible && (
+                <div className="absolute inset-0 bg-gradient-radial from-transparent via-slate-900/40 to-slate-900/80 pointer-events-none backdrop-blur-[1px]" />
+            )}
 
             {/* Border Overlay (since clip-path clips border) */}
             {isSelected && <div className="absolute inset-0 bg-indigo-500/30 pointer-events-none" />}

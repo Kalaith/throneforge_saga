@@ -24,14 +24,14 @@ This document outlines a comprehensive backlog of 100 potential improvements, fe
 - [x] **14. Unit Promotions**: Skill tree for units (e.g., +1 Range, +20% vs Cavalry).
 - [x] **15. Ranged Bombardment**: Ships/Siege units can attack tiles without moving into melee.
 - [x] **16. Unit Veterancy**: Units gain XP from combat, gaining levels and stat boosts.
-17. **Flanking Bonuses**: Damage bonus when attacking an enemy from opposite sides or behind.
+- [x] **17. Flanking Bonuses**: Damage bonus when attacking an enemy from opposite sides or behind.
 18. **Support Units**: Healers, Banners (morale boost), and Siege Engines (Catapults).
 19. **Unit Customization**: Equipment slots (Weapon, Armor, Accessory) for Heroes.
 - [x] **20. Retreat Mechanic**: Chance for units to flee instead of dying when low HP (Added Manual Retreat).
-21. **Zone of Control**: Movement penalty when moving adjacent to enemy units.
-22. **Ambush Invisibility**: Stealth mechanic for Scouts/Rangers in Forest/Desert terrain.
-23. **Morale System**: Units fleeing or suffering debuffs if allies die nearby.
-24. **Combined Arms Bonus**: Buffs for mixing melee, ranged, and cavalry in the same army.
+- [x] **21. Zone of Control**: Movement penalty when moving adjacent to enemy units.
+- [x] **22. Ambush Invisibility**: Stealth mechanic for Scouts/Rangers in Forest/Desert terrain.
+- [x] **23. Morale System**: Units fleeing or suffering debuffs if allies die nearby.
+- [x] **24. Combined Arms Bonus**: Buffs for mixing melee, ranged, and cavalry in the same army.
 25. **Siege Mechanics**: Wall HP for cities that must be broken before the garrison takes damage.
 26. **Naval Combat**: Ships for water tiles, bombardment of coastal tiles.
 27. **Aerial Units**: Flying units that ignore terrain movement penalties.
@@ -43,18 +43,18 @@ This document outlines a comprehensive backlog of 100 potential improvements, fe
 - [x] **31. Procedural Rivers**: Rivers flow along hex edges, providing defense and movement barriers.
 - [x] **32. Roads**: Build roads for movement bonus (0.5 move cost).
 - [x] **33. Natural Wonders**: Unique branded tiles (e.g., "Mount Doom", "Crystal Caves") granting yields.
-34. **Ruins & Dungeons**: Interactive tiles that spawn enemies or grant rewards when cleared.
+- [x] **34. Ruins & Dungeons**: Interactive tiles that spawn enemies or grant rewards when cleared.
 - [x] **35. Dynamic Weather**: Rain/Snow turns that reduce visibility or movement.
 36. **Biome Variety**: Add Jungle, Tundra, Swamp, and Volcanic biomes.
 37. **Strategic Resources**: Iron, Horses, Mithril required to build specific units.
 38. **Map Sizes**: Support for massive maps (50x50+) with chunk-based rendering optimization.
-39. **Minimap**: A UI element showing the broader world view and visited areas.
+- [x] **39. Minimap**: A UI element showing the broader world view and visited areas.
 40. **Tile Improvements**: Workers building Farms/Mines directly on the map (outside city UI).
 41. **Pillaging**: Enemy option to destroy tile improvements for gold.
-42. **Wildlife**: Neutral animal units (Wolves, Bears) spawning in the wild.
+- [x] **42. Wildlife**: Neutral animal units (Wolves, Bears) spawning in the wild.
 43. **Navigable Oceans**: Deep water vs. Coastal water distinctions.
 44. **Chokepoints**: Map generation tweaking to create strategic passes and valleys.
-45. **Fog of War Smoothing**: Better visual transitions for the fog edges.
+- [x] **45. Fog of War Smoothing**: Better visual transitions for the fog edges.
 
 ## 📜 Diplomacy & AI (46-60)
 - [x] **46. Faction Personalities**: AI archetypes (Aggressive, Scientific, Diplomatic).
@@ -62,14 +62,14 @@ This document outlines a comprehensive backlog of 100 potential improvements, fe
 - [x] **48. Alliances**: Defensive Pacts and Joint War declarations.
 49. **Spy System**: Espionage units to steal tech or see enemy vision.
 50. **City States**: Minor non-expansionist factions that grant bonuses to allies.
-51. **Demand System**: Bullying weaker factions for gold/tribute.
-52. **Reputation System**: Global "Warmonger" penalty for aggressive actions.
-53. **Peace Treaties**: Negotiated end to wars (ceding cities/gold).
+- [x] **51. Auto-Explore**: Units automatically explore unvisited tiles.
+- [x] **52. Reputation System**: Global "Warmonger" penalty for aggressive actions.
+- [x] **53. Peace Treaties**: Negotiated end to wars (ceding cities/gold).
 54. **AI Retreat Logic**: AI knowing when to pull back wounded units.
 55. **AI City Planning**: Better AI logic for building placement and order.
 56. **AI Economy Cheats/Scaling**: Difficulty settings adjusting AI baseline resources.
 - [x] **57. Embassy Actions**: Buildings that improve relations with specific factions.
-58. **Open Borders**: Treaty allowing movement through claimed territory.
+- [x] **58. Open Borders**: Treaty allowing movement through claimed territory.
 59. **World Congress**: Late-game voting on global rules (bans, taxes).
 60. **Cultural Influence**: Flipping enemy cities peacefully through overwhelming culture.
 
@@ -82,24 +82,24 @@ This document outlines a comprehensive backlog of 100 potential improvements, fe
 66. **Future Tech**: Infinite end-game repeatable techs for stat buffs.
 67. **Racial Techs**: Unique trees for different distinct factions (Elves vs Dwarves).
 68. **Blueprints**: Finding item crafting recipes via research.
-69. **Government Types**: Unlocked via tech (Monarchy, Republic) providing global shifts.
+- [x] **69. Government Types**: Unlocked via tech (Monarchy, Republic) providing global shifts.
 70. **Research Pacts**: Joint research agreements speeding up progress for both parties.
 
 ## 🖥️ UI/UX & Quality of Life (71-85)
-71. **Undo Button**: Ability to undo movement (if no info revealed).
-72. **Quick Save/Load**: Keyboard shortcuts (F5/F9).
-73. **Unit Cycling**: "Next Unit" button logic refinements.
+- [x] **71. Undo Button**: Ability to undo movement (if no info revealed).
+- [x] **72. Quick Save/Load**: Keyboard shortcuts (F5/F9).
+- [x] **73. Unit Cycling**: "Next Unit" button logic refinements.
 74. **Production Queue**: Full drag-and-drop queue for city production.
-75. **Hover Tooltips**: In-depth explanations for every stat and icon on hover.
-76. **Notifications Log**: A history of past turn events (clickable to jump to location).
-77. **Keyboard Shortcuts**: Hotkeys for every major action (A=Attack, S=Sleep, B=Build).
+- [x] **75. Hover Tooltips**: In-depth explanations for every stat and icon on hover.
+- [x] **76. Notifications Log**: A history of past turn events (clickable to jump to location).
+- [x] **77. Keyboard Shortcuts**: Hotkeys for every major action (A=Attack, S=Sleep, B=Build).
 78. **Color Blind Modes**: Accessibility themes for map readability.
-79. **Resource Yield overlays**: Toggle to show numbers on map tiles (e.g. "2 Food, 1 Prod").
+- [x] **79. Resource Yield overlays**: Toggle to show numbers on map tiles (e.g. "2 Food, 1 Prod").
 - [x] **80. Combat Preview**: Show expected damage range before confirming attack (Added tooltip preview).
-81. **Pathfinding Preview**: Draw the line of movement before clicking.
-82. **End Turn Warning**: Warn if usable units/cities are idle.
+- [x] **81. Pathfinding Preview**: Draw the line of movement before clicking.
+- [x] **82. End Turn Warning**: Warn if usable units/cities are idle.
 83. **Responsive Design**: Better mobile/tablet touch controls.
-84. **Theme Switcher**: Options for different visual styles (Dark/Light/Retro).
+- [x] **84. Theme Switcher**: Options for different visual styles (Dark/Light/Retro).
 85. **Tutorial/Onboarding**: Interactive overlay guiding first-time play.
 
 ## 🎨 Visuals & Audio (86-95)
@@ -109,14 +109,14 @@ This document outlines a comprehensive backlog of 100 potential improvements, fe
 89. **Sound Effects (SFX)**: Distinct sounds for UI clicks, attacks, footfalls.
 90. **Background Music**: Dynamic music layers (Peace vs. Combat tracks).
 91. **Biome Ambience**: Wind sounds in mountains, birds in forests.
-92. **City Sprawl**: Visual houses appearing on tile as population grows.
-93. **Water Shaders**: Animated texture/noise for ocean tiles.
-94. **UI Transitions**: Smooth sliding panels for all menus.
-95. **Hero Avatars**: Procedurally generated or diverse portraits for heroes.
+- [x] **92. City Sprawl**: Visual houses appearing on tile as population grows.
+- [x] **93. Water Shaders**: Animated texture/noise for ocean tiles.
+- [x] **94. UI Transitions**: Smooth sliding panels for all menus.
+- [x] **95. Hero Avatars**: Procedurally generated or diverse portraits for heroes.
 
 ## ⚙️ Technical & Meta (96-100)
 96. **Advanced Single Player Scenarios**: Scripted campaigns with unique victory conditions.
 97. **Modding Support**: JSON-based loading for users to add custom units content.
-98. **Auto-Save Customization**: Interval settings and slot management for local saves.
-99. **Accessibility Text Scaling**: Dynamic font sizing for all UI elements.
-100. **Crash Reporting/Analytics**: Tracking errors and balance metrics.
+- [x] **98. Auto-Save Customization**: Interval settings and slot management for local saves.
+- [x] **99. Accessibility Text Scaling**: Dynamic font sizing for all UI elements.
+- [x] **100. Crash Reporting/Analytics**: Tracking errors and balance metrics.

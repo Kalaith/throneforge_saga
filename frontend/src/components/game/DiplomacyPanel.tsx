@@ -68,6 +68,8 @@ export const DiplomacyPanel: React.FC<{ onClose: () => void }> = ({ onClose }) =
                                             <button className="px-3 py-1 bg-amber-900/30 hover:bg-amber-800/50 text-amber-400 text-xs rounded border border-amber-800">Trade (+5 Gold)</button>
                                             {/* Improvement #48: Alliances */}
                                             <button className="px-3 py-1 bg-purple-900/30 hover:bg-purple-800/50 text-purple-400 text-xs rounded border border-purple-800">Form Alliance</button>
+                                            {/* Improvement #58: Open Borders */}
+                                            <button className="px-3 py-1 bg-teal-900/30 hover:bg-teal-800/50 text-teal-400 text-xs rounded border border-teal-800" title="Allow movement through each other's territory">Open Borders</button>
                                         </>
                                     )}
                                     {faction.status === 'allied' && (
@@ -82,6 +84,10 @@ export const DiplomacyPanel: React.FC<{ onClose: () => void }> = ({ onClose }) =
                                             {/* Improvement #57: Embassy Actions */}
                                             <button className="px-3 py-1 bg-indigo-900/30 hover:bg-indigo-800/50 text-indigo-400 text-xs rounded border border-indigo-800" title="Build Embassy: +1 Relations per turn">Build Embassy</button>
                                         </>
+                                    )}
+                                    {/* Improvement #53: Peace Treaties (shown during war) */}
+                                    {faction.status === 'war' && (
+                                        <button className="px-3 py-1 bg-emerald-900/30 hover:bg-emerald-800/50 text-emerald-400 text-xs rounded border border-emerald-800" title="Negotiate end to war">Offer Peace Treaty</button>
                                     )}
                                 </div>
                             ) : (
