@@ -237,7 +237,7 @@ interface HexTileProps {
 const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSelected, onClick }) => {
     const { x, y } = hexToPixel(tile.coordinates);
 
-    // Terrain Colors
+    // Terrain Colors - Improvement #36: Added new biome colors
     const getTerrainColor = (t: string) => {
         switch (t) {
             // Improvement #93: Water Shaders - animated water tile
@@ -246,6 +246,11 @@ const HexTileComponent: React.FC<HexTileProps> = React.memo(({ tile, city, isSel
             case 'mountain': return 'bg-slate-600';
             case 'desert': return 'bg-amber-300';
             case 'snow': return 'bg-slate-100';
+            // Improvement #36: New biome colors
+            case 'jungle': return 'bg-gradient-to-br from-green-800 via-emerald-900 to-green-700';
+            case 'tundra': return 'bg-gradient-to-br from-slate-300 via-sky-200 to-slate-400';
+            case 'swamp': return 'bg-gradient-to-br from-green-900 via-stone-700 to-emerald-950';
+            case 'volcanic': return 'bg-gradient-to-br from-stone-800 via-orange-900 to-red-900';
             default: return 'bg-lime-600'; // Plains
         }
     };

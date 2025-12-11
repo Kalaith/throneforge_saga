@@ -64,25 +64,39 @@ export const CitySidebar: React.FC<CitySidebarProps> = ({ cityId, onClose }) => 
     };
 
     const handleRecruit = (type: string) => {
-        const cost = type === 'settler' ? 100 : type === 'warrior' ? 50 : 30;
+        // Improvement #18: Support units costs
+        const unitCosts: Record<string, number> = {
+            settler: 100, warrior: 50, archer: 40, scout: 30,
+            healer: 60, banner_bearer: 70, catapult: 100
+        };
+        const cost = unitCosts[type] || 50;
+
+        // Improvement #18: Support units stats
+        const unitStats: Record<string, { attack: number; defense: number; movement: number; range: number; health: number }> = {
+            warrior: { attack: 5, defense: 2, movement: 2, range: 1, health: 50 },
+            archer: { attack: 7, defense: 1, movement: 2, range: 3, health: 40 },
+            scout: { attack: 2, defense: 1, movement: 3, range: 1, health: 30 },
+            settler: { attack: 0, defense: 0, movement: 2, range: 0, health: 20 },
+            healer: { attack: 0, defense: 1, movement: 2, range: 2, health: 25 },
+            banner_bearer: { attack: 2, defense: 2, movement: 2, range: 1, health: 40 },
+            catapult: { attack: 15, defense: 0, movement: 1, range: 4, health: 30 }
+        };
+        const stats = unitStats[type] || unitStats.warrior;
+
         if (resources.gold >= cost) {
             updateResources({ gold: resources.gold - cost });
             // Check if tile is empty? For MVP just stack or spawn
             useGameStore.getState().addUnit({
                 id: `unit_${Date.now()}`,
                 type: type as any,
-                name: type.charAt(0).toUpperCase() + type.slice(1),
+                name: type.replace('_', ' ').split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
                 playerId: 'player_1',
                 tileId: city.tileId,
                 level: 1, // Start Level 1 (#16 Veterancy)
                 experience: 0,
                 stats: {
-                    attack: 5,
-                    defense: 2,
-                    movement: 2,
-                    range: 1,
-                    health: 50,
-                    maxHealth: 50
+                    ...stats,
+                    maxHealth: stats.health
                 },
                 movesLeft: 0
             });
@@ -175,55 +189,141 @@ export const CitySidebar: React.FC<CitySidebarProps> = ({ cityId, onClose }) => 
                     </div>
                 </div>
 
-                {/* Construction Queue */}
+                {/* Improvement #74: Production Queue */}
                 <div>
-                    <h3 className="text-sm font-bold text-slate-300 mb-3 uppercase tracking-wider">Construction</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                        {availableBuildings.map(bType => {
-                            const existing = city.buildings.find(b => b.type === bType);
-                            const cost = existing ? 50 * (existing.level + 1) : 50;
-                            const label = existing ? `Upgrade ${bType} (Lvl ${existing.level + 1})` : `Build ${bType}`;
+                    <h3 className="text-sm font-bold text-slate-300 mb-3 uppercase tracking-wider flex justify-between items-center">
+                        <span>Production Queue</span>
+                        <span className="text-xs text-slate-500 font-normal">{city.productionQueue.length} items</span>
+                    </h3>
 
-                            return (
-                                <button
-                                    key={bType}
-                                    onClick={() => handleConstruct(bType)}
-                                    className="bg-slate-800 hover:bg-slate-700 border border-slate-700 p-2 rounded text-left transition-colors"
-                                >
-                                    <div className="font-bold flex items-center gap-2 capitalize text-sm">
-                                        {label}
+                    {/* Current Queue */}
+                    {city.productionQueue.length > 0 ? (
+                        <div className="space-y-1 mb-4 max-h-32 overflow-y-auto">
+                            {city.productionQueue.map((item, index) => (
+                                <div key={`${item}-${index}`} className="flex items-center gap-2 bg-slate-800 px-2 py-1.5 rounded border border-slate-700">
+                                    <span className="text-sm flex-1 capitalize">{item.replace('_', ' ')}</span>
+                                    <div className="flex gap-1">
+                                        {index > 0 && (
+                                            <button
+                                                onClick={() => useGameStore.getState().reorderProductionQueue(city.id, index, index - 1)}
+                                                className="w-5 h-5 bg-slate-700 hover:bg-slate-600 rounded text-xs flex items-center justify-center"
+                                                title="Move up"
+                                            >↑</button>
+                                        )}
+                                        {index < city.productionQueue.length - 1 && (
+                                            <button
+                                                onClick={() => useGameStore.getState().reorderProductionQueue(city.id, index, index + 1)}
+                                                className="w-5 h-5 bg-slate-700 hover:bg-slate-600 rounded text-xs flex items-center justify-center"
+                                                title="Move down"
+                                            >↓</button>
+                                        )}
+                                        <button
+                                            onClick={() => useGameStore.getState().removeFromProductionQueue(city.id, index)}
+                                            className="w-5 h-5 bg-red-900/50 hover:bg-red-800 rounded text-xs flex items-center justify-center text-red-300"
+                                            title="Remove"
+                                        >✕</button>
                                     </div>
-                                    <div className="text-xs text-yellow-500 mt-1">{cost} Gold</div>
-                                </button>
-                            )
-                        })}
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="text-sm text-slate-500 italic mb-4 p-2 bg-slate-800/50 rounded border border-slate-700/50">
+                            No items in queue. Add buildings or units below.
+                        </div>
+                    )}
+
+                    {/* Add to Queue - Buildings */}
+                    <div className="mb-4">
+                        <div className="text-xs text-slate-400 mb-2">🏗️ Buildings</div>
+                        <div className="grid grid-cols-3 gap-1">
+                            {availableBuildings.map(bType => {
+                                const existing = city.buildings.find(b => b.type === bType);
+                                const cost = existing ? 50 * (existing.level + 1) : 50;
+                                const canAfford = resources.gold >= cost;
+
+                                return (
+                                    <button
+                                        key={bType}
+                                        onClick={() => {
+                                            if (canAfford) {
+                                                handleConstruct(bType);
+                                                useGameStore.getState().addToProductionQueue(city.id, `build_${bType}`);
+                                            }
+                                        }}
+                                        disabled={!canAfford}
+                                        className="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 p-1.5 rounded text-center transition-colors"
+                                        title={`${existing ? 'Upgrade' : 'Build'} ${bType} (${cost} gold)`}
+                                    >
+                                        <div className="text-xs font-bold capitalize truncate">{bType}</div>
+                                        <div className="text-[10px] text-yellow-500">{cost}💰</div>
+                                    </button>
+                                );
+                            })}
+                        </div>
                     </div>
-                </div>
 
-                {/* Recruitment Queue */}
-                <div>
-                    <h3 className="text-sm font-bold text-slate-300 mb-3 uppercase tracking-wider">Recruitment</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                        {useGameStore.getState().researchedTechIds.includes('basic_warfare') ? (
-                            <RecruitButton label="Warrior" cost={50} icon="⚔️" onClick={() => handleRecruit('warrior')} />
-                        ) : (
-                            <div className="bg-slate-800/50 p-2 rounded border border-slate-700/50 flex flex-col items-center justify-center opacity-50 cursor-not-allowed">
-                                <span className="text-xl grayscale opacity-50">⚔️</span>
-                                <span className="text-xs font-bold text-slate-500">Locked (Tech)</span>
-                            </div>
-                        )}
+                    {/* Add to Queue - Units */}
+                    <div>
+                        <div className="text-xs text-slate-400 mb-2">⚔️ Combat Units</div>
+                        <div className="grid grid-cols-2 gap-2">
+                            {useGameStore.getState().researchedTechIds.includes('basic_warfare') ? (
+                                <RecruitButton label="Warrior" cost={50} icon="⚔️" onClick={() => handleRecruit('warrior')} />
+                            ) : (
+                                <div className="bg-slate-800/50 p-2 rounded border border-slate-700/50 flex flex-col items-center justify-center opacity-50 cursor-not-allowed">
+                                    <span className="text-xl grayscale opacity-50">⚔️</span>
+                                    <span className="text-xs font-bold text-slate-500">Locked (Tech)</span>
+                                </div>
+                            )}
 
-                        {useGameStore.getState().researchedTechIds.includes('archery') ? (
-                            <RecruitButton label="Archer" cost={40} icon="🏹" onClick={() => handleRecruit('archer')} />
-                        ) : (
-                            <div className="bg-slate-800/50 p-2 rounded border border-slate-700/50 flex flex-col items-center justify-center opacity-50 cursor-not-allowed">
-                                <span className="text-xl grayscale opacity-50">🏹</span>
-                                <span className="text-xs font-bold text-slate-500">Locked (Tech)</span>
-                            </div>
-                        )}
+                            {useGameStore.getState().researchedTechIds.includes('archery') ? (
+                                <RecruitButton label="Archer" cost={40} icon="🏹" onClick={() => handleRecruit('archer')} />
+                            ) : (
+                                <div className="bg-slate-800/50 p-2 rounded border border-slate-700/50 flex flex-col items-center justify-center opacity-50 cursor-not-allowed">
+                                    <span className="text-xl grayscale opacity-50">🏹</span>
+                                    <span className="text-xs font-bold text-slate-500">Locked (Tech)</span>
+                                </div>
+                            )}
 
-                        <RecruitButton label="Scout" cost={30} icon="👁️" onClick={() => handleRecruit('scout')} />
-                        <RecruitButton label="Settler" cost={100} icon="🏳️" onClick={() => handleRecruit('settler')} />
+                            <RecruitButton label="Scout" cost={30} icon="👁️" onClick={() => handleRecruit('scout')} />
+                            <RecruitButton label="Settler" cost={100} icon="🏳️" onClick={() => handleRecruit('settler')} />
+                        </div>
+                    </div>
+
+                    {/* Improvement #18: Support Units */}
+                    <div className="mt-4">
+                        <div className="text-xs text-slate-400 mb-2">🛡️ Support Units</div>
+                        <div className="grid grid-cols-3 gap-1">
+                            <button
+                                onClick={() => handleRecruit('healer')}
+                                disabled={resources.gold < 60}
+                                className="bg-emerald-900/30 hover:bg-emerald-800/50 disabled:opacity-40 disabled:cursor-not-allowed border border-emerald-700/50 p-1.5 rounded text-center transition-colors"
+                                title="Healer: Heals adjacent allied units for 15 HP/turn"
+                            >
+                                <div className="text-lg">💚</div>
+                                <div className="text-[10px] font-bold">Healer</div>
+                                <div className="text-[9px] text-yellow-500">60💰</div>
+                            </button>
+                            <button
+                                onClick={() => handleRecruit('banner_bearer')}
+                                disabled={resources.gold < 70}
+                                className="bg-purple-900/30 hover:bg-purple-800/50 disabled:opacity-40 disabled:cursor-not-allowed border border-purple-700/50 p-1.5 rounded text-center transition-colors"
+                                title="Banner Bearer: +20% attack to units within 2 tiles"
+                            >
+                                <div className="text-lg">🚩</div>
+                                <div className="text-[10px] font-bold">Banner</div>
+                                <div className="text-[9px] text-yellow-500">70💰</div>
+                            </button>
+                            <button
+                                onClick={() => handleRecruit('catapult')}
+                                disabled={resources.gold < 100}
+                                className="bg-orange-900/30 hover:bg-orange-800/50 disabled:opacity-40 disabled:cursor-not-allowed border border-orange-700/50 p-1.5 rounded text-center transition-colors"
+                                title="Catapult: +50% damage vs city walls"
+                            >
+                                <div className="text-lg">🪨</div>
+                                <div className="text-[10px] font-bold">Catapult</div>
+                                <div className="text-[9px] text-yellow-500">100💰</div>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

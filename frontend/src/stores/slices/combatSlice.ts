@@ -284,6 +284,71 @@ export const createCombatSlice: StateCreator<GameState, [], [], CombatSlice> = (
 
         const dist = hexDistance(unit.position, target.position);
 
+        // Improvement #54: AI Retreat Logic
+        // If AI unit is low health (below 30%), attempt to retreat instead of attack
+        const healthPercent = unit.stats.health / unit.stats.maxHealth;
+        const shouldRetreat = healthPercent < 0.3;
+
+        if (shouldRetreat && remainingAp >= 1) {
+            // Find tile furthest from all enemies
+            const neighbors = [
+                { q: unit.position.q + 1, r: unit.position.r, s: unit.position.s - 1 },
+                { q: unit.position.q - 1, r: unit.position.r, s: unit.position.s + 1 },
+                { q: unit.position.q, r: unit.position.r + 1, s: unit.position.s - 1 },
+                { q: unit.position.q, r: unit.position.r - 1, s: unit.position.s + 1 },
+                { q: unit.position.q + 1, r: unit.position.r - 1, s: unit.position.s },
+                { q: unit.position.q - 1, r: unit.position.r + 1, s: unit.position.s }
+            ];
+
+            let bestRetreat = unit.position;
+            let bestRetreatDist = dist;
+
+            neighbors.forEach(n => {
+                const d = hexDistance(n, target.position);
+                // Retreat: Find position further from target
+                if (d > bestRetreatDist) {
+                    bestRetreatDist = d;
+                    bestRetreat = n;
+                }
+            });
+
+            if (bestRetreatDist > dist) {
+                newLog.push(`[AI] ${unit.name} retreats! (HP: ${Math.round(healthPercent * 100)}%)`);
+                newUnits[unitIndex] = { ...newUnits[unitIndex], position: bestRetreat };
+                remainingAp -= 1;
+
+                // Skip to end turn after retreating
+                const currentIdx = newUnits.findIndex(u => u.id === currentUnitId);
+                const nextIdx = (currentIdx + 1) % newUnits.length;
+                const nextUnit = newUnits[nextIdx];
+
+                const nextUnitAbilities = nextUnit.abilities.map(a => ({
+                    ...a,
+                    currentCooldown: Math.max(0, a.currentCooldown - 1)
+                }));
+
+                newUnits[nextIdx] = {
+                    ...nextUnit,
+                    currentActionPoints: nextUnit.maxActionPoints,
+                    abilities: nextUnitAbilities
+                };
+
+                const finalCurrentIdx = newUnits.findIndex(u => u.id === currentUnitId);
+                if (finalCurrentIdx !== -1) {
+                    newUnits[finalCurrentIdx] = { ...newUnits[finalCurrentIdx], currentActionPoints: remainingAp };
+                }
+
+                return {
+                    combat: {
+                        ...state.combat,
+                        units: newUnits,
+                        currentUnitId: nextUnit.id,
+                        log: newLog
+                    }
+                };
+            }
+        }
+
         // Attack if in range
         if (dist <= unit.stats.range && remainingAp >= 1) {
             const targetIndex = newUnits.findIndex(u => u.id === target.id);

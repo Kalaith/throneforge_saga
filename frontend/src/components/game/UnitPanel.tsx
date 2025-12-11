@@ -1,9 +1,10 @@
 import React from 'react';
 import { useGameStore } from '../../stores/gameStore';
 import { cn } from '../../utils/cn';
+import { GAME_CONFIG } from '../../data/gameConfig';
 
 export const UnitPanel: React.FC = () => {
-    const { units, selectedUnitId, selectUnit } = useGameStore();
+    const { units, selectedUnitId, selectUnit, resources, researchedTechIds } = useGameStore();
 
     if (!selectedUnitId) return null;
 
@@ -144,6 +145,36 @@ export const UnitPanel: React.FC = () => {
                     active={true}
                     onClick={() => useGameStore.getState().selectNextUnit()}
                 />
+
+                {/* Improvement #29: Unit Upgrade */}
+                {(() => {
+                    const upgradeInfo = (GAME_CONFIG.UNIT_UPGRADES as Record<string, { to: string; cost: number; requiredTech: string }>)[unit.type];
+                    if (!upgradeInfo) return null;
+
+                    const hasRequiredTech = researchedTechIds.includes(upgradeInfo.requiredTech);
+                    const hasGold = resources.gold >= upgradeInfo.cost;
+                    const canUpgrade = hasRequiredTech && hasGold;
+
+                    return (
+                        <button
+                            onClick={() => {
+                                if (canUpgrade) {
+                                    useGameStore.getState().upgradeUnit(unit.id);
+                                }
+                            }}
+                            disabled={!canUpgrade}
+                            className={cn(
+                                "flex-1 py-2 rounded text-xs font-bold transition-all border",
+                                canUpgrade
+                                    ? "bg-gradient-to-r from-amber-800 to-yellow-700 hover:from-amber-700 hover:to-yellow-600 border-yellow-500 text-yellow-100"
+                                    : "bg-slate-800 border-slate-700 opacity-50 cursor-not-allowed text-slate-400"
+                            )}
+                            title={!hasRequiredTech ? `Requires: ${upgradeInfo.requiredTech}` : !hasGold ? `Need ${upgradeInfo.cost} gold` : `Upgrade to ${upgradeInfo.to}`}
+                        >
+                            ⬆️ → {upgradeInfo.to.charAt(0).toUpperCase() + upgradeInfo.to.slice(1)} ({upgradeInfo.cost}💰)
+                        </button>
+                    );
+                })()}
             </div>
         </div>
     );

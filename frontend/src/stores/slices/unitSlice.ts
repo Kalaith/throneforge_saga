@@ -15,6 +15,7 @@ export interface UnitSlice {
     toggleAutoExplore: (unitId: string) => void;
     setStance: (unitId: string, stance: 'normal' | 'aggressive' | 'defensive') => void;
     promoteUnit: (unitId: string, promotionId: string) => void; // Improvement #14
+    upgradeUnit: (unitId: string) => boolean; // Improvement #29
 }
 
 export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set) => ({
@@ -133,5 +134,58 @@ export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set)
                 }
             }
         };
-    })
+    }),
+    // Improvement #29: Unit Upgrading
+    upgradeUnit: (unitId) => {
+        const state = useGameStore.getState();
+        const unit = state.units[unitId];
+        if (!unit) return false;
+
+        const upgradeInfo = (GAME_CONFIG.UNIT_UPGRADES as Record<string, { to: string; cost: number; requiredTech: string }>)[unit.type];
+        if (!upgradeInfo) return false;
+
+        // Check if tech is researched
+        if (!state.researchedTechIds.includes(upgradeInfo.requiredTech)) {
+            return false;
+        }
+
+        // Check gold
+        if (state.resources.gold < upgradeInfo.cost) {
+            return false;
+        }
+
+        // Get new stats based on upgrade type
+        const newType = upgradeInfo.to as 'knight' | 'crossbowman' | 'ranger';
+        const configKey = newType.toUpperCase() as keyof typeof GAME_CONFIG.UNITS;
+        const newConfig = GAME_CONFIG.UNITS[configKey];
+
+        if (!newConfig || !('ATTACK' in newConfig)) return false;
+
+        // Deduct gold and upgrade unit
+        useGameStore.setState((state) => ({
+            resources: { ...state.resources, gold: state.resources.gold - upgradeInfo.cost },
+            units: {
+                ...state.units,
+                [unitId]: {
+                    ...unit,
+                    type: newType,
+                    name: newType.charAt(0).toUpperCase() + newType.slice(1),
+                    stats: {
+                        attack: newConfig.ATTACK,
+                        defense: newConfig.DEFENSE,
+                        movement: newConfig.MOVEMENT,
+                        range: newConfig.RANGE,
+                        health: unit.stats.health, // Keep current HP ratio
+                        maxHealth: newConfig.HEALTH
+                    }
+                }
+            }
+        }));
+
+        state.addNotification(`${unit.name} upgraded to ${newType}!`);
+        return true;
+    }
 });
+
+// Need to import useGameStore for upgradeUnit
+import { useGameStore } from '../gameStore';

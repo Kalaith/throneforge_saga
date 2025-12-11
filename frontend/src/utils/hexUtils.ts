@@ -117,10 +117,19 @@ export const generateMap = (radius: number): Record<string, HexTile> => {
     return tiles;
 };
 
+// Improvement #36: Enhanced terrain generation with new biomes
 const getRandomTerrain = (): TerrainType => {
     const roll = Math.random();
-    if (roll < 0.1) return { type: 'water', movementCost: 99, defenseBonus: 0 };
-    if (roll < 0.3) return { type: 'mountain', movementCost: 3, defenseBonus: 2 };
-    if (roll < 0.6) return { type: 'forest', movementCost: 2, defenseBonus: 1 };
+    if (roll < 0.08) return { type: 'water', movementCost: 99, defenseBonus: 0 };
+    if (roll < 0.15) return { type: 'mountain', movementCost: 3, defenseBonus: 2 };
+    if (roll < 0.30) return { type: 'forest', movementCost: 2, defenseBonus: 1 };
+    if (roll < 0.40) return { type: 'plains', movementCost: 1, defenseBonus: 0 };
+    if (roll < 0.50) return { type: 'desert', movementCost: 2, defenseBonus: 0 };
+    if (roll < 0.58) return { type: 'snow', movementCost: 2, defenseBonus: 0 };
+    // New biomes (Improvement #36)
+    if (roll < 0.68) return { type: 'jungle', movementCost: 3, defenseBonus: 2 }; // Dense, good defense
+    if (roll < 0.78) return { type: 'tundra', movementCost: 2, defenseBonus: 0 }; // Cold wasteland
+    if (roll < 0.88) return { type: 'swamp', movementCost: 3, defenseBonus: -1 }; // Difficult terrain, no cover
+    if (roll < 0.95) return { type: 'volcanic', movementCost: 2, defenseBonus: 1 }; // Dangerous but defensible
     return { type: 'plains', movementCost: 1, defenseBonus: 0 };
 };

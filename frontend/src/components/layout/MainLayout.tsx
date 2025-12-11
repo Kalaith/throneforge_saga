@@ -290,17 +290,39 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             incomeModifier *= GAME_CONFIG.GOLDEN_AGE.MULTIPLIER;
         }
 
-        // Apply modifiers to Science and Gold
+        // Improvement #6: Process Trade Routes
+        const tradeGold = useGameStore.getState().processTradeRoutes();
+
+        // Improvement #50: City State Bonuses
+        let cityStateScience = 0;
+        let cityStateGold = 0;
+        let cityStateGoldenAgePoints = 0;
+        const cityStatesData = useGameStore.getState().cityStates;
+        Object.values(cityStatesData).forEach(cs => {
+            if (cs.bonusActive['player_1']) {
+                switch (cs.type) {
+                    case 'scientific': cityStateScience += 5; break;
+                    case 'mercantile': cityStateGold += 10; break;
+                    case 'cultural': cityStateGoldenAgePoints += 3; break;
+                    // militaristic handled in combat XP gain
+                }
+            }
+        });
+
+        if (cityStateGoldenAgePoints > 0) {
+            useGameStore.getState().addGoldenAgePoints(cityStateGoldenAgePoints);
+        }
+
         // Apply modifiers to Science and Gold
         // Calculate Net Gold - Improvement #11: Apply tax rate multiplier
         const taxMultiplier = taxRate / 50; // 50% = 1x, 100% = 2x, 0% = 0x
-        const grossGold = goldIncome * incomeModifier * taxMultiplier;
+        const grossGold = goldIncome * incomeModifier * taxMultiplier + tradeGold + cityStateGold;
         const netGold = grossGold - totalMaintenance - corruptionCost;
 
         updateResources({
             ...resources,
             gold: Math.floor(resources.gold + netGold), // Allow negative? Yes, debt.
-            science: resources.science + (scienceIncome * incomeModifier),
+            science: resources.science + (scienceIncome * incomeModifier) + cityStateScience,
             mana: resources.mana + manaIncome,
             food: resources.food + foodIncome,
             production: resources.production + prodIncome

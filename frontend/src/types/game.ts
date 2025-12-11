@@ -5,7 +5,8 @@ export interface HexCoordinate {
 }
 
 export interface TerrainType {
-    type: 'plains' | 'forest' | 'mountain' | 'water' | 'desert' | 'snow';
+    // Improvement #36: Added jungle, tundra, swamp, volcanic biomes
+    type: 'plains' | 'forest' | 'mountain' | 'water' | 'desert' | 'snow' | 'jungle' | 'tundra' | 'swamp' | 'volcanic';
     movementCost: number;
     defenseBonus: number;
 }
@@ -28,6 +29,9 @@ export interface HexTile {
     wonderEffect?: string;
     hasRuins?: boolean; // Improvement #34
     ruinsExplored?: boolean; // Improvement #34
+    // Improvement #40: Tile Improvements
+    improvement?: 'farm' | 'mine' | 'lumber_mill' | 'pasture' | 'quarry';
+    improvementOwner?: string; // player ID who built it
 }
 export interface GameConfig {
     mapSize: number; // Radius of the hex map
@@ -52,6 +56,21 @@ export interface City {
     currentProductionProgress: number;
     happiness: number; // Current happiness level
     amenities: number; // Amenities providing happiness
+    // Improvement #25: Siege Mechanics
+    wallsLevel?: number;       // 0 = no walls, 1-3 = wall levels
+    wallsHealth?: number;      // Current wall HP
+    maxWallsHealth?: number;   // Max wall HP based on level
+    // Improvement #13: Vassal Cities
+    isVassal?: boolean;        // Is this a puppet city?
+    vassalOf?: string;         // Player ID who controls this vassal
+    autonomyLevel?: number;    // 0-100, higher = more independent
+    // Improvement #49: Spy Detection
+    spyDetectionLevel?: number; // Counter-intelligence level
+    // Improvement #14: City Defense Projects
+    defenseProjects?: string[]; // IDs of built defense projects
+    // Improvement #15: Cultural Borders
+    culture?: number;           // Accumulated culture
+    borderTiles?: string[];     // Tile IDs owned by this city
 }
 
 export interface Building {
@@ -68,7 +87,8 @@ export interface Building {
 
 export interface Unit {
     id: string;
-    type: 'warrior' | 'archer' | 'settler' | 'scout' | 'hero';
+    // Improvement #18, #26, #27, #49: Added support, naval, aerial, and spy unit types
+    type: 'warrior' | 'archer' | 'settler' | 'scout' | 'hero' | 'knight' | 'crossbowman' | 'ranger' | 'healer' | 'banner_bearer' | 'catapult' | 'spy' | 'galley' | 'frigate' | 'griffin_rider';
     name: string;
     playerId: string;
     tileId: string;
@@ -89,6 +109,27 @@ export interface Unit {
     promotions?: string[];     // Improvement #14
     isStealthed?: boolean;     // Improvement #22 (Ambush Invisibility)
     morale?: number;           // Improvement #23 (0-100, affects combat effectiveness)
+    // Improvement #19: Equipment Slots
+    equipment?: {
+        weapon?: Equipment;
+        armor?: Equipment;
+        accessory?: Equipment;
+    };
+}
+
+// Improvement #19: Equipment Interface
+export interface Equipment {
+    id: string;
+    name: string;
+    slot: 'weapon' | 'armor' | 'accessory';
+    rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+    bonuses: {
+        attack?: number;
+        defense?: number;
+        health?: number;
+        movement?: number;
+    };
+    icon: string;
 }
 
 export interface Hero extends Unit {
