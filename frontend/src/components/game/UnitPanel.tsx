@@ -4,7 +4,7 @@ import { cn } from '../../utils/cn';
 import { GAME_CONFIG } from '../../data/gameConfig';
 
 export const UnitPanel: React.FC = () => {
-    const { units, selectedUnitId, selectUnit, resources, researchedTechIds } = useGameStore();
+    const { units, selectedUnitId, selectUnit, resources, researchedTechIds, isCombatTargeting, toggleCombatTargeting } = useGameStore();
 
     if (!selectedUnitId) return null;
 
@@ -115,10 +115,11 @@ export const UnitPanel: React.FC = () => {
                     }}
                 />
                 <ActionButton
-                    label="Attack"
+                    label={isCombatTargeting ? "Cancel Attack" : "Attack"}
                     hotkey="A"
                     active={true}
-                    onClick={() => useGameStore.getState().startCombat(unit.id)}
+                    onClick={() => toggleCombatTargeting()}
+                    className={isCombatTargeting ? "bg-red-900 border-red-500 text-red-100 animate-pulse" : ""}
                 />
                 <ActionButton label="Fortify" hotkey="F" />
                 <ActionButton
@@ -128,6 +129,23 @@ export const UnitPanel: React.FC = () => {
                     onClick={() => useGameStore.getState().toggleAutoExplore(unit.id)}
                     className={unit.isAutoExploring ? "bg-indigo-600 hover:bg-indigo-500" : ""}
                 />
+
+                {/* Found City button for settlers */}
+                {unit.type === 'settler' && (
+                    <ActionButton
+                        label="🏰 Found City"
+                        hotkey="B"
+                        active={true}
+                        onClick={() => {
+                            const success = useGameStore.getState().foundCity(unit.id);
+                            if (!success) {
+                                // Notification already added in foundCity
+                            }
+                        }}
+                        className="bg-amber-800 hover:bg-amber-700 border-amber-600"
+                    />
+                )}
+
                 <ActionButton label="Skip" hotkey="Space" />
 
                 {/* Improvement #71: Undo Button */}

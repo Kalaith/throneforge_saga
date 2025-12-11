@@ -20,7 +20,7 @@ export const MainMenu: React.FC = () => {
 
                 <div className="flex flex-col gap-4 w-64 mx-auto">
                     <button
-                        onClick={startGame}
+                        onClick={() => startGame()}
                         className="bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold py-3 px-6 rounded shadow-lg transition-all transform hover:scale-105 active:scale-95"
                     >
                         NEW GAME

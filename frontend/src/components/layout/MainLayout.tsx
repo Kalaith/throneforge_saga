@@ -13,6 +13,10 @@ import { CombatView } from '../game/CombatView';
 import { ResearchPanel } from '../game/ResearchPanel';
 import { QuestPanel, VictoryScreen } from '../game/QuestPanel';
 import { DiplomacyPanel } from '../game/DiplomacyPanel';
+import { CombatConfirmDialog } from '../game/CombatConfirmDialog';
+import { GameMenu, MenuButton } from '../game/GameMenu';
+import { AdvisorPanel, NotificationStack } from '../game/AdvisorPanel';
+import { getTotalBuildingBonuses, getCityBuildingBonuses, processPopulationGrowth } from '../../services/buildingEffects';
 
 import { GAME_CONFIG } from '../../data/gameConfig';
 
@@ -23,6 +27,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     const selectedCity = selectedTileId ? Object.values(cities).find(c => c.tileId === selectedTileId) : null;
     const [showResearch, setShowResearch] = React.useState(false);
     const [showDiplomacy, setShowDiplomacy] = React.useState(false);
+    const [showGameMenu, setShowGameMenu] = React.useState(false);
 
     // Deconstruct for easier access
     const { isGoldenAge, goldenAgeTurnsLeft, goldenAgePoints, selectedUnitId } = useGameStore();
@@ -53,6 +58,13 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                     setShowResearch(false);
                     break;
                 case 'escape':
+                    // Toggle game menu on ESC
+                    if (showResearch || showDiplomacy) {
+                        setShowResearch(false);
+                        setShowDiplomacy(false);
+                    } else {
+                        setShowGameMenu(prev => !prev);
+                    }
                     selectTile(null);
                     selectUnit(null);
                     setShowResearch(false);
@@ -61,7 +73,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 case 'a':
                     // Attack with selected unit
                     if (selectedUnitId) {
-                        useGameStore.getState().startCombat(selectedUnitId);
+                        useGameStore.getState().toggleCombatTargeting();
                     }
                     break;
                 case 'z':
@@ -175,28 +187,82 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             }
         });
 
-        // Simple resource generation logic
-        const cityCount = Object.values(cities).length;
+
+        // === PHASE 3: ECONOMY & PROGRESSION ===
+
+        // Calculate Building Bonuses
+        const buildingBonuses = getTotalBuildingBonuses(cities);
+
+        // Calculate base incomes
+        const playerCities = Object.values(cities).filter(c => c.playerId === 'player_1');
+        const cityCount = playerCities.length;
+
         // Calculate Specialist Yields (Improvement #2)
         let specialistScience = 0;
         let specialistGold = 0;
 
-        Object.values(cities).forEach(city => {
+        playerCities.forEach(city => {
             city.buildings.forEach(b => {
                 const assigned = b.assignedSpecialists || 0;
                 if (assigned > 0) {
-                    if (b.specialistType === 'scientist') specialistScience += (assigned * 3); // +3 Science per scientist
-                    if (b.specialistType === 'merchant') specialistGold += (assigned * 5); // +5 Gold per merchant
+                    if (b.specialistType === 'scientist') specialistScience += (assigned * 3);
+                    if (b.specialistType === 'merchant') specialistGold += (assigned * 5);
                 }
             });
         });
 
-        const goldIncome = GAME_CONFIG.ECONOMY.BASE_GOLD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_GOLD_MULTIPLIER + specialistGold;
-        const manaIncome = GAME_CONFIG.ECONOMY.BASE_MANA_INCOME;
-        const foodIncome = GAME_CONFIG.ECONOMY.BASE_FOOD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_FOOD_MULTIPLIER;
-        const prodIncome = GAME_CONFIG.ECONOMY.BASE_PROD_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_PROD_MULTIPLIER;
-        const scienceIncome = GAME_CONFIG.ECONOMY.BASE_SCIENCE_INCOME + cityCount * GAME_CONFIG.ECONOMY.CITY_SCIENCE_MULTIPLIER + specialistScience;
+        // Base income + building bonuses
+        let goldIncome = GAME_CONFIG.ECONOMY.BASE_GOLD_INCOME +
+            cityCount * GAME_CONFIG.ECONOMY.CITY_GOLD_MULTIPLIER +
+            specialistGold +
+            buildingBonuses.gold;
 
+        let scienceIncome = GAME_CONFIG.ECONOMY.BASE_SCIENCE_INCOME +
+            cityCount * GAME_CONFIG.ECONOMY.CITY_SCIENCE_MULTIPLIER +
+            specialistScience +
+            buildingBonuses.science;
+
+        let foodIncome = GAME_CONFIG.ECONOMY.BASE_FOOD_INCOME +
+            cityCount * GAME_CONFIG.ECONOMY.CITY_FOOD_MULTIPLIER +
+            buildingBonuses.food;
+
+        let prodIncome = GAME_CONFIG.ECONOMY.BASE_PROD_INCOME +
+            cityCount * GAME_CONFIG.ECONOMY.CITY_PROD_MULTIPLIER +
+            buildingBonuses.production;
+
+        const manaIncome = GAME_CONFIG.ECONOMY.BASE_MANA_INCOME;
+
+        // Apply percentage bonuses from buildings
+        goldIncome = Math.floor(goldIncome * (1 + buildingBonuses.goldPercent / 100));
+        scienceIncome = Math.floor(scienceIncome * (1 + buildingBonuses.sciencePercent / 100));
+        prodIncome = Math.floor(prodIncome * (1 + buildingBonuses.productionPercent / 100));
+
+        // === POPULATION GROWTH ===
+        playerCities.forEach(city => {
+            const cityBonuses = getCityBuildingBonuses(city);
+            const cityFoodIncome = GAME_CONFIG.ECONOMY.BASE_FOOD_INCOME +
+                city.population +
+                cityBonuses.food;
+
+            const currentFoodStockpile = city.foodStockpile || 0;
+            const growthResult = processPopulationGrowth(city, cityFoodIncome, currentFoodStockpile);
+
+            // Update city if population changed
+            if (growthResult.grewThisTurn || growthResult.starvedThisTurn || growthResult.foodSurplus !== currentFoodStockpile) {
+                updateCity(city.id, {
+                    population: growthResult.newPopulation,
+                    foodStockpile: growthResult.foodSurplus,
+                });
+
+                if (growthResult.grewThisTurn) {
+                    useGameStore.getState().addNotification(`🎉 ${city.name} grew to size ${growthResult.newPopulation}!`);
+                } else if (growthResult.starvedThisTurn) {
+                    useGameStore.getState().addNotification(`⚠️ ${city.name} lost population due to starvation!`);
+                }
+            }
+        });
+
+        // Update global resources
         updateResources({
             gold: resources.gold + goldIncome,
             mana: resources.mana + manaIncome,
@@ -205,6 +271,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             science: resources.science + scienceIncome
         });
 
+        // Add research points
         addResearchPoints(scienceIncome);
 
         // --- ECONOMY UPDATE (Improvements #9, #12) ---
@@ -321,23 +388,40 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
         updateResources({
             ...resources,
-            gold: Math.floor(resources.gold + netGold), // Allow negative? Yes, debt.
+            gold: Math.floor(resources.gold + netGold),
             science: resources.science + (scienceIncome * incomeModifier) + cityStateScience,
             mana: resources.mana + manaIncome,
             food: resources.food + foodIncome,
             production: resources.production + prodIncome
         });
 
-        // Simulate population growth or building progress here later
+        // === PHASE 1: CORE GAME LOOP ===
+
+        // Process city production
+        useGameStore.getState().processProduction();
+
+        // Process AI turns
+        useGameStore.getState().processAITurns();
+
+        // Check victory/defeat conditions
+        const gameResult = useGameStore.getState().checkVictoryConditions();
+        if (gameResult === 'victory') {
+            useGameStore.getState().addNotification('🏆 VICTORY! You have conquered all enemy capitals!');
+        } else if (gameResult === 'defeat') {
+            useGameStore.getState().addNotification('💀 DEFEAT! Your civilization has fallen.');
+        }
     };
 
     return (
         <div className="flex h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
             {/* Sidebar / Navigation */}
             <aside className="w-16 md:w-20 lg:w-64 bg-slate-900 border-r border-slate-800 flex flex-col p-4 z-20 shadow-xl">
-                <div className="mb-8 flex justify-center lg:justify-start items-center">
-                    <div className="size-8 rounded bg-indigo-600 mr-0 lg:mr-3 shrink-0"></div>
-                    <h1 className="hidden lg:block font-bold text-xl text-indigo-100 tracking-tight">Throneforge</h1>
+                <div className="mb-8 flex justify-between items-center">
+                    <div className="flex items-center">
+                        <div className="size-8 rounded bg-indigo-600 mr-0 lg:mr-3 shrink-0"></div>
+                        <h1 className="hidden lg:block font-bold text-xl text-indigo-100 tracking-tight">Throneforge</h1>
+                    </div>
+                    <MenuButton onClick={() => setShowGameMenu(true)} />
                 </div>
 
                 <nav className="flex flex-col gap-2 flex-1">
@@ -474,6 +558,18 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
                 {useGameStore.getState().gameStatus === 'victory' && (
                     <VictoryScreen onClose={() => useGameStore.setState({ gameStatus: 'playing' })} />
                 )}
+
+                {/* Combat Confirmation Dialog */}
+                <CombatConfirmDialog />
+
+                {/* Phase 5: Game Menu */}
+                <GameMenu isOpen={showGameMenu} onClose={() => setShowGameMenu(false)} />
+
+                {/* Phase 5: Notification Stack */}
+                <NotificationStack />
+
+                {/* Phase 5: Advisor Tips */}
+                <AdvisorPanel />
             </main>
         </div>
     );

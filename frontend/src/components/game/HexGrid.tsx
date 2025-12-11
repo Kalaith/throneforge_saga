@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '../../stores/gameStore';
-import { generateMap, hexToPixel } from '../../utils/hexUtils';
+import { generateMap, hexToPixel, hexDistance } from '../../utils/hexUtils';
 import { cn } from '../../utils/cn';
 import { UnitLayer } from './UnitLayer';
 import { type HexTile, type City, type Unit } from '../../types/game';
@@ -8,7 +8,7 @@ import { type HexTile, type City, type Unit } from '../../types/game';
 import { GAME_CONFIG } from '../../data/gameConfig';
 
 export const HexGrid: React.FC = () => {
-    const { tiles, cities, units, initializeMap, addCity, addUnit, selectedTileId, selectedUnitId, selectTile, cameraPosition, updateCamera, timeOfDay, weather } = useGameStore();
+    const { tiles, cities, units, initializeMap, addCity, addUnit, selectedTileId, selectedUnitId, selectTile, cameraPosition, updateCamera, timeOfDay, weather, isCombatTargeting, toggleCombatTargeting, moveUnit, addNotification } = useGameStore();
     const mapRef = useRef<HTMLDivElement>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
@@ -110,6 +110,38 @@ export const HexGrid: React.FC = () => {
     const getCityOnTile = (tileId: string) => Object.values(cities).find(c => c.tileId === tileId);
 
     const handleTileClick = (tileId: string) => {
+        // Combat Targeting Mode
+        if (isCombatTargeting && selectedUnitId) {
+            const unit = units[selectedUnitId];
+            const targetTile = tiles[tileId];
+            if (!unit || !targetTile) return; // Should not happen
+
+            // 1. Find enemy on tile
+            const enemy = Object.values(units).find(u => u.tileId === tileId && u.playerId !== unit.playerId && u.playerId !== 'player_1'); // assume neutral/enemy
+
+            if (enemy) {
+                // 2. Check Range
+                const unitTile = tiles[unit.tileId];
+                if (unitTile) {
+                    const dist = hexDistance(unitTile.coordinates, targetTile.coordinates);
+                    if (dist <= unit.stats.range) {
+                        // 3. Initiate Combat (Confirm Dialog)
+                        useGameStore.setState({
+                            pendingCombat: { attackerId: unit.id, defenderId: enemy.id },
+                            isCombatTargeting: false
+                        });
+                        return;
+                    } else {
+                        addNotification(`Targets out of range! (Max: ${unit.stats.range}, Dist: ${dist})`);
+                    }
+                }
+            } else {
+                addNotification("No enemy unit targeting!");
+            }
+            toggleCombatTargeting();
+            return;
+        }
+
         // If a unit is selected and we click a different tile, try to move
         if (selectedUnitId) {
             const unit = useGameStore.getState().units[selectedUnitId];
@@ -129,7 +161,8 @@ export const HexGrid: React.FC = () => {
         <div
             className={cn(
                 "w-full h-full bg-slate-950 overflow-hidden relative cursor-move transition-all duration-1000 ease-in-out",
-                timeStyles[timeOfDay || 'day']
+                timeStyles[timeOfDay || 'day'],
+                isCombatTargeting && "cursor-crosshair ring-4 ring-red-500/20" // Visual feedback for targeting mode
             )}
             onWheel={handleWheel}
             onMouseDown={handleMouseDown}

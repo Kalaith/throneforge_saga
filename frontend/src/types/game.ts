@@ -56,6 +56,8 @@ export interface City {
     currentProductionProgress: number;
     happiness: number; // Current happiness level
     amenities: number; // Amenities providing happiness
+    // Phase 3: Population growth
+    foodStockpile?: number;     // Accumulated food for next population
     // Improvement #25: Siege Mechanics
     wallsLevel?: number;       // 0 = no walls, 1-3 = wall levels
     wallsHealth?: number;      // Current wall HP
@@ -75,7 +77,12 @@ export interface City {
 
 export interface Building {
     id: string;
-    type: 'barracks' | 'market' | 'farm' | 'mine' | 'library' | 'wall';
+    type:
+    | 'barracks' | 'market' | 'farm' | 'mine' | 'library' | 'wall'
+    // Phase 3: Extended building types
+    | 'granary' | 'monument' | 'shrine' | 'temple' | 'forge' | 'workshop'
+    | 'walls' | 'castle' | 'university' | 'bank' | 'theater' | 'aqueduct'
+    | 'hospital' | 'palace';
     name: string;
     level: number;
     maintenanceCost: number; // Improvement #12
