@@ -1,5 +1,6 @@
 import React from 'react';
 import { useGameStore } from '../../stores/gameStore';
+import { Button } from '../ui/Button';
 
 export const MainMenu: React.FC = () => {
     const { startGame, gameStatus } = useGameStore();
@@ -19,26 +20,29 @@ export const MainMenu: React.FC = () => {
                 </p>
 
                 <div className="flex flex-col gap-4 w-64 mx-auto">
-                    <button
+                    <Button
+                        variant="primary"
+                        size="lg"
                         onClick={() => startGame()}
-                        className="bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold py-3 px-6 rounded shadow-lg transition-all transform hover:scale-105 active:scale-95"
                     >
                         NEW GAME
-                    </button>
+                    </Button>
 
-                    <button
+                    <Button
+                        variant="secondary"
+                        size="lg"
                         disabled
-                        className="bg-slate-800 text-slate-500 font-bold py-3 px-6 rounded cursor-not-allowed border border-slate-700"
                     >
                         CONTINUE
-                    </button>
+                    </Button>
 
-                    <button
+                    <Button
+                        variant="secondary"
+                        size="lg"
                         disabled
-                        className="bg-slate-800 text-slate-500 font-bold py-3 px-6 rounded cursor-not-allowed border border-slate-700"
                     >
                         SETTINGS
-                    </button>
+                    </Button>
                 </div>
             </div>
 
