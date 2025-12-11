@@ -5,33 +5,12 @@ import type { Unit } from '../../types/game';
 import { GAME_CONFIG } from '../../data/gameConfig';
 import { getNeighbors, getHexId } from '../../utils/hexUtils';
 import { generateRuinReward, applyRuinReward } from '../../services/explorationRewards';
+import { updateFogOfWar } from '../../services/fogOfWarService';
+import { calculateCombatResult } from '../../services/combatService';
+import { createUnit } from '../../services/unitFactory';
 
-// Helper to create a unit from type
-function createUnitFromType(unitType: string, tileId: string, playerId: string): Unit | null {
-    const config = GAME_CONFIG.UNITS[unitType.toUpperCase() as keyof typeof GAME_CONFIG.UNITS];
-    if (!config || !('ATTACK' in config)) return null;
+// Helper removed, using unitFactory
 
-    return {
-        id: `${unitType}_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        type: unitType as Unit['type'],
-        name: unitType.charAt(0).toUpperCase() + unitType.slice(1),
-        playerId,
-        tileId,
-        level: 1,
-        experience: 0,
-        movesLeft: config.MOVEMENT,
-        stats: {
-            attack: config.ATTACK,
-            defense: config.DEFENSE,
-            movement: config.MOVEMENT,
-            range: config.RANGE,
-            health: config.HEALTH,
-            maxHealth: config.HEALTH,
-        },
-        stance: 'normal',
-        isAutoExploring: false,
-    };
-}
 
 
 export interface UnitSlice {
@@ -175,9 +154,8 @@ export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set,
                 }
             }
 
-            // Spawn unit
             if (actions.spawnUnit) {
-                const newUnit = createUnitFromType(
+                const newUnit = createUnit(
                     actions.spawnUnit.type,
                     actions.spawnUnit.tileId,
                     actions.spawnUnit.playerId
@@ -202,70 +180,9 @@ export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set,
         }
 
         // --- FOG OF WAR UPDATE ---
-        set((s) => {
-            const newTiles = { ...s.tiles };
-            const player = unit.playerId;
-
-            // 1. Reset all tiles to hidden (but keep explored status)
-            Object.keys(newTiles).forEach(id => {
-                newTiles[id] = { ...newTiles[id], isVisible: false };
-            });
-
-            // 2. Reveal tiles around all Player Cities
-            Object.values(s.cities).forEach(city => {
-                if (city.playerId === player) {
-                    const cityTile = s.tiles[city.tileId];
-                    if (cityTile) {
-                        const radius = 3;
-                        for (let q = -radius; q <= radius; q++) {
-                            const r1 = Math.max(-radius, -q - radius);
-                            const r2 = Math.min(radius, -q + radius);
-                            for (let r = r1; r <= r2; r++) {
-                                const sCoord = -q - r;
-                                const coord = {
-                                    q: cityTile.coordinates.q + q,
-                                    r: cityTile.coordinates.r + r,
-                                    s: cityTile.coordinates.s + sCoord
-                                };
-                                const id = getHexId(coord);
-                                if (newTiles[id]) {
-                                    newTiles[id] = { ...newTiles[id], isVisible: true, isExplored: true };
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-
-            // 3. Reveal tiles around all Player Units
-            // Note: use s.units as it contains the updated unit position from this turn's move (via previous set)
-            Object.values(s.units).forEach(u => {
-                if (u.playerId === player) {
-                    const uTile = s.tiles[u.tileId];
-                    if (uTile) {
-                        const radius = u.type === 'scout' ? 3 : 2;
-                        for (let q = -radius; q <= radius; q++) {
-                            const r1 = Math.max(-radius, -q - radius);
-                            const r2 = Math.min(radius, -q + radius);
-                            for (let r = r1; r <= r2; r++) {
-                                const sCoord = -q - r;
-                                const coord = {
-                                    q: uTile.coordinates.q + q,
-                                    r: uTile.coordinates.r + r,
-                                    s: uTile.coordinates.s + sCoord
-                                };
-                                const id = getHexId(coord);
-                                if (newTiles[id]) {
-                                    newTiles[id] = { ...newTiles[id], isVisible: true, isExplored: true };
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-
-            return { tiles: newTiles };
-        });
+        set((s) => ({
+            tiles: updateFogOfWar(s.tiles, s.cities, s.units, unit.playerId)
+        }));
 
         return 'moved';
     },
@@ -279,48 +196,18 @@ export const createUnitSlice: StateCreator<GameState, [], [], UnitSlice> = (set,
             return { result: 'both_survive', damage: 0, counterDamage: 0 };
         }
 
-        let attackPower = attacker.stats.attack;
-        let attackerDefense = attacker.stats.defense;
-
-        if (attacker.stance === 'aggressive') {
-            attackPower = Math.floor(attackPower * 1.2);
-            attackerDefense = Math.floor(attackerDefense * 0.8);
-        } else if (attacker.stance === 'defensive') {
-            attackPower = Math.floor(attackPower * 0.9);
-            attackerDefense = Math.ceil(attackerDefense * 1.25);
-        }
-
-        let defenderPower = defender.stats.attack;
-        let defenderDefense = defender.stats.defense;
-
-        if (defender.stance === 'aggressive') {
-            defenderPower = Math.floor(defenderPower * 1.2);
-            defenderDefense = Math.floor(defenderDefense * 0.8);
-        } else if (defender.stance === 'defensive') {
-            defenderPower = Math.floor(defenderPower * 0.9);
-            defenderDefense = Math.ceil(defenderDefense * 1.25);
-        }
-
         const defenderTile = state.tiles[defender.tileId];
-        const terrainBonus = defenderTile?.terrain.defenseBonus || 0;
-
-        const damage = Math.max(1, attackPower - (defenderDefense + terrainBonus));
-        const counterDamage = Math.max(1, defenderPower - attackerDefense);
-
-        const newDefenderHealth = defender.stats.health - damage;
-        const newAttackerHealth = attacker.stats.health - counterDamage;
-
-        let result: 'attacker_wins' | 'defender_wins' | 'both_survive' = 'both_survive';
-
-        if (newDefenderHealth <= 0 && newAttackerHealth <= 0) {
-            result = 'defender_wins';
-        } else if (newDefenderHealth <= 0) {
-            result = 'attacker_wins';
-        } else if (newAttackerHealth <= 0) {
-            result = 'defender_wins';
+        if (!defenderTile) {
+            return { result: 'both_survive', damage: 0, counterDamage: 0 };
         }
 
-        return { result, damage, counterDamage };
+        const combatResult = calculateCombatResult(attacker, defender, defenderTile);
+
+        return {
+            result: combatResult.result,
+            damage: combatResult.damage,
+            counterDamage: combatResult.counterDamage
+        };
     },
 
     quickCombat: (attackerId, defenderId) => {

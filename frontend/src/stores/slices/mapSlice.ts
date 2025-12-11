@@ -3,6 +3,7 @@ import type { GameState } from '../gameStore';
 import type { HexTile, City } from '../../types/game';
 import { hexDistance } from '../../utils/hexUtils';
 import { GAME_CONFIG } from '../../data/gameConfig';
+import { createUnit } from '../../services/unitFactory';
 
 // City name pools for founding cities
 const CITY_NAMES = [
@@ -47,34 +48,15 @@ function completeProduction(
 
     if (unitTypes.includes(itemId)) {
         // Spawn unit at city tile
-        const unitId = `unit_${city.playerId}_${Date.now()}`;
-        const unitConfig = (GAME_CONFIG.UNITS as Record<string, any>)[itemId.toUpperCase()];
+        const newUnit = createUnit(itemId, city.tileId, city.playerId);
 
-        const newUnit = {
-            id: unitId,
-            type: itemId as any,
-            name: itemId.charAt(0).toUpperCase() + itemId.slice(1),
-            playerId: city.playerId,
-            tileId: city.tileId,
-            level: 1,
-            experience: 0,
-            stats: {
-                attack: unitConfig?.ATTACK || 5,
-                defense: unitConfig?.DEFENSE || 2,
-                movement: unitConfig?.MOVEMENT || 2,
-                range: unitConfig?.RANGE || 1,
-                health: unitConfig?.HEALTH || 50,
-                maxHealth: unitConfig?.HEALTH || 50,
-            },
-            movesLeft: unitConfig?.MOVEMENT || 2,
-            morale: 100,
-        };
+        if (newUnit) {
+            set((s) => ({
+                units: { ...s.units, [newUnit.id]: newUnit }
+            }));
 
-        set((s) => ({
-            units: { ...s.units, [unitId]: newUnit }
-        }));
-
-        state.addNotification(`⚔️ ${city.name} completed training a ${itemId}!`);
+            state.addNotification(`⚔️ ${city.name} completed training a ${itemId}!`);
+        }
     } else {
         // Add building to city
         const newBuilding = {

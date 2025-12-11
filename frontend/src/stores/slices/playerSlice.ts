@@ -3,6 +3,7 @@ import type { GameState } from '../gameStore';
 import type { PlayerResource } from '../../types/game';
 import { generateWorld, type WorldGenerationConfig } from '../../services/worldGenerator';
 import { processAITurn, processBarbarians, type AIFaction, type AIDecision } from '../../services/aiEngine';
+import { calculateCombatResult } from '../../services/combatService';
 
 
 export interface PlayerSlice {
@@ -282,20 +283,23 @@ function executeAIDecision(
                 const defender = state.units[decision.targetUnitId];
 
                 if (attacker && defender) {
-                    const damage = Math.max(1, attacker.stats.attack - defender.stats.defense);
-                    const newDefenderHealth = defender.stats.health - damage;
+                    const defenderTile = state.tiles[defender.tileId];
+                    if (!defenderTile) break;
 
-                    if (newDefenderHealth <= 0) {
+                    const combatResult = calculateCombatResult(attacker, defender, defenderTile);
+                    const newUnits = { ...state.units };
+
+                    if (combatResult.result === 'attacker_wins') {
                         // Defender dies
-                        const newUnits = { ...state.units };
-                        delete newUnits[decision.targetUnitId];
+                        delete newUnits[decision.targetUnitId!];
 
-                        // Move attacker to defender's tile
-                        newUnits[decision.unitId] = {
+                        // Move attacker to defender's tile and apply counter-damage
+                        newUnits[decision.unitId!] = {
                             ...attacker,
                             tileId: defender.tileId,
                             movesLeft: 0,
                             experience: attacker.experience + 10,
+                            stats: { ...attacker.stats, health: attacker.stats.health - combatResult.counterDamage }
                         };
 
                         set({ units: newUnits });
@@ -307,21 +311,39 @@ function executeAIDecision(
                                 `[T${s.turn}] ⚔️ Your ${defender.name} was defeated by ${attacker.name}!`]
                             }));
                         }
+                    } else if (combatResult.result === 'defender_wins') {
+                        // Attacker dies
+                        delete newUnits[decision.unitId!];
+
+                        // Defender survives and gains XP
+                        newUnits[decision.targetUnitId!] = {
+                            ...defender,
+                            experience: defender.experience + 10,
+                            stats: { ...defender.stats, health: defender.stats.health - combatResult.damage }
+                        };
+
+                        set({ units: newUnits });
+
+                        // Notify player of victory
+                        if (defender.playerId === 'player_1') {
+                            set((s) => ({
+                                notifications: [...s.notifications.slice(-19),
+                                `[T${s.turn}] 🛡️ Your ${defender.name} defended against ${attacker.name}!`]
+                            }));
+                        }
                     } else {
-                        // Defender survives
-                        set((s) => ({
-                            units: {
-                                ...s.units,
-                                [decision.targetUnitId!]: {
-                                    ...defender,
-                                    stats: { ...defender.stats, health: newDefenderHealth }
-                                },
-                                [decision.unitId!]: {
-                                    ...attacker,
-                                    movesLeft: 0,
-                                }
-                            }
-                        }));
+                        // Both survive
+                        newUnits[decision.unitId!] = {
+                            ...attacker,
+                            movesLeft: 0,
+                            stats: { ...attacker.stats, health: attacker.stats.health - combatResult.counterDamage }
+                        };
+                        newUnits[decision.targetUnitId!] = {
+                            ...defender,
+                            stats: { ...defender.stats, health: defender.stats.health - combatResult.damage }
+                        };
+
+                        set({ units: newUnits });
                     }
                 }
             }
